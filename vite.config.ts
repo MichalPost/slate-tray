@@ -26,12 +26,23 @@ export default defineConfig(({ mode }) => {
       target: 'chrome118',
       minify: isDev ? false : 'oxc',
       sourcemap: isDev,
-      rollupOptions: {
+      rolldownOptions: {
         output: {
-          manualChunks: {
-            'radix-vendor': ['radix-ui'],
-            'dnd-vendor': ['@dnd-kit/core', '@dnd-kit/sortable', '@dnd-kit/utilities'],
-            'icons-vendor': ['lucide-react'],
+          codeSplitting: {
+            groups: [
+              {
+                name: 'radix-vendor',
+                test: /node_modules[\\/]radix-ui/,
+              },
+              {
+                name: 'dnd-vendor',
+                test: /node_modules[\\/]@dnd-kit[\\/]/,
+              },
+              {
+                name: 'icons-vendor',
+                test: /node_modules[\\/]lucide-react/,
+              },
+            ],
           },
         },
       },
