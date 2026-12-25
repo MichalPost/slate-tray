@@ -2,6 +2,7 @@ name: Build & Release Windows Installers
 
 on:
   push:
+    branches: [main, master]
     tags:
       - 'v*'
   workflow_dispatch:
@@ -14,6 +15,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: release-windows-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   build-windows-installer:
     name: Build Windows x64 Installers (.exe NSIS + .msi WiX)
@@ -22,6 +27,64 @@ jobs:
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Resolve Release Version & Tag
+        id: version
+        shell: pwsh
+        run: |
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          $tauriConfPath = (Resolve-Path "src-tauri/tauri.conf.json").Path
+          $pkgJsonPath = (Resolve-Path "package.json").Path
+          $cargoTomlPath = (Resolve-Path "src-tauri/Cargo.toml").Path
+
+          $tauriConf = Get-Content $tauriConfPath -Raw | ConvertFrom-Json
+          $baseVersion = [string]$tauriConf.version
+          if ($baseVersion -notmatch '^(\d+)\.(\d+)\.(\d+)$') {
+            throw "Unsupported base version in tauri.conf.json: $baseVersion"
+          }
+          $major = [int]$Matches[1]
+          $minor = [int]$Matches[2]
+          $basePatch = [int]$Matches[3]
+
+          if ("${{ github.ref }}".StartsWith("refs/tags/v")) {
+            $tag = "${{ github.ref_name }}"
+            $semver = $tag.TrimStart('v')
+          } else {
+            git fetch --tags --force
+            $existingTags = @(git tag -l "v$major.$minor.*")
+            $maxPatch = -1
+            foreach ($t in $existingTags) {
+              if ($t -match "^v$major\.$minor\.(\d+)$") {
+                $p = [int]$Matches[1]
+                if ($p -gt $maxPatch) { $maxPatch = $p }
+              }
+            }
+            $nextPatch = if ($maxPatch -ge 0) { $maxPatch + 1 } else { $basePatch }
+            $semver = "$major.$minor.$nextPatch"
+            $tag = "v$semver"
+          }
+
+          $prerelease = if ("${{ github.event_name }}" -eq "workflow_dispatch" -and "${{ inputs.release_channel }}" -eq "nightly") { "true" } else { "false" }
+
+          Write-Host "Resolved release version: $semver (tag: $tag, prerelease: $prerelease)"
+
+          # Sync computed version into CI workspace manifests (not committed back to git)
+          $tauriConf.version = $semver
+          [System.IO.File]::WriteAllText($tauriConfPath, ($tauriConf | ConvertTo-Json -Depth 20), $utf8NoBom)
+
+          $pkgJson = Get-Content $pkgJsonPath -Raw | ConvertFrom-Json
+          $pkgJson.version = $semver
+          [System.IO.File]::WriteAllText($pkgJsonPath, ($pkgJson | ConvertTo-Json -Depth 20), $utf8NoBom)
+
+          $cargoText = Get-Content $cargoTomlPath -Raw
+          $cargoUpdated = [regex]::Replace($cargoText, '(?m)^version\s*=\s*"[^"]+"', "version = `"$semver`"", 1)
+          [System.IO.File]::WriteAllText($cargoTomlPath, $cargoUpdated, $utf8NoBom)
+
+          "version=$semver" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
       - name: Setup Bun Runtime
         uses: oven-sh/setup-bun@v2
@@ -63,10 +126,10 @@ jobs:
         run: |
           if (-not [string]::IsNullOrWhiteSpace($env:SIGN_KEY) -and -not [string]::IsNullOrWhiteSpace($env:UPDATER_PUBKEY)) {
             Write-Host "检测到签名密钥与公钥，启用在线自动更新签名模式 (tauri.updater.conf.json)"
-            $confPath = "src-tauri/tauri.updater.conf.json"
+            $confPath = (Resolve-Path "src-tauri/tauri.updater.conf.json").Path
             $json = Get-Content $confPath -Raw | ConvertFrom-Json
             $json.plugins.updater.pubkey = $env:UPDATER_PUBKEY.Trim()
-            $json | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
+            [System.IO.File]::WriteAllText($confPath, ($json | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false))
             "has_key=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
             "tauri_args=--target x86_64-pc-windows-msvc --config src-tauri/tauri.updater.conf.json" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           } else {
@@ -75,42 +138,31 @@ jobs:
             "tauri_args=--target x86_64-pc-windows-msvc" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           }
 
-      - name: Build Windows Installers (Manual Workflow Dispatch)
-        if: github.event_name == 'workflow_dispatch'
-        shell: pwsh
-        env:
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: |
-          if ("${{ steps.signing.outputs.has_key }}" -eq "true") {
-            bunx tauri build --target x86_64-pc-windows-msvc --config src-tauri/tauri.updater.conf.json
-          } else {
-            bunx tauri build --target x86_64-pc-windows-msvc
-          }
-
-      - name: Build & Publish GitHub Release (Tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      - name: Build & Publish GitHub Release
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: 'slate-tray ${{ github.ref_name }}'
+          tauriScript: bun run tauri
+          tagName: ${{ steps.version.outputs.tag }}
+          releaseName: 'slate-tray ${{ steps.version.outputs.tag }}'
+          releaseCommitish: ${{ github.sha }}
           releaseBody: |
-            ## slate-tray ${{ github.ref_name }} (Windows x64)
+            ## slate-tray ${{ steps.version.outputs.tag }} (Windows x64)
             - **NSIS Installer (`.exe`)**: Self-contained desktop installer with embedded .NET 8 runtime.
             - **WiX Installer (`.msi`)**: Standard Windows Installer package.
+          generateReleaseNotes: true
           releaseDraft: false
-          prerelease: false
+          prerelease: ${{ steps.version.outputs.prerelease == 'true' }}
           args: ${{ steps.signing.outputs.tauri_args }}
           uploadUpdaterJson: ${{ steps.signing.outputs.has_key == 'true' }}
 
       - name: Upload Windows Installer Artifacts (.exe & .msi)
         uses: actions/upload-artifact@v7.0.2
         with:
-          name: slate-tray-windows-x64
+          name: slate-tray-windows-x64-${{ steps.version.outputs.tag }}
           if-no-files-found: error
           retention-days: 30
           path: |
