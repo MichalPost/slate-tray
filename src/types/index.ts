@@ -22,6 +22,31 @@ export interface ModData {
   sourcePath?: string
 }
 
+export interface Bg3InfoModMetadata {
+  uuid: string
+  name: string
+  folder: string
+  author: string
+  description: string
+  version: string
+  created?: string
+  group?: string
+  md5?: string
+}
+
+export interface NxmDownloadProgressPayload {
+  modId: number
+  fileId: number
+  downloadedBytes: number
+  totalBytes?: number | null
+  phase: 'connecting' | 'downloading' | 'extracting' | string
+}
+
+export interface ModsFsChangedPayload {
+  modsPath: string
+  changedFiles: string[]
+}
+
 export interface ModSourceOverride {
   nexusModId?: number
   workshopId?: string
@@ -172,12 +197,19 @@ export interface AppSettings {
   lastDeploymentSession: LastDeploymentSession | null
   loadOrderPresetMeta: Record<string, LoadOrderPresetMeta>
 
-  // Appearance
-  theme: 'light' | 'dark' | 'slate' | 'rose-gold' | 'forest' | 'ocean' | 'midnight'
+  // Appearance & Desktop System Plugins
+  theme: 'light' | 'dark' | 'slate' | 'rose-gold' | 'forest' | 'ocean' | 'midnight' | 'system'
   showFileNames: boolean
   keybindings: Record<string, string>
+  autostartEnabled?: boolean
+  minimizeToTray?: boolean
+  globalLaunchShortcut?: string
+  enableSystemNotifications?: boolean
+  autoWatchModsDirectory?: boolean
+  modSettingsSchemaMode?: ModSettingsSchemaMode
+  modUserMeta?: Record<string, ModUserMetadata>
 
-  // NexusMods
+  // NexusMods & Workshop
   nexusModsApiKey: string
   nexusEnabled: boolean
   workshopEnabled: boolean
@@ -290,10 +322,40 @@ export interface DiagnosticsReport {
   items: DiagnosticItem[]
 }
 
+export type ModSettingsSchemaMode = 'patch7_8' | 'patch6'
+
+export interface ModUserMetadata {
+  note?: string
+  customTags?: string[]
+  allowInLoadOrder?: boolean
+}
+
+export interface PakFileConflictEntry {
+  virtualPath: string
+  pakFileNames: string[]
+  winnerPakFileName: string
+}
+
+export interface ScanPakConflictsResult {
+  scannedPakCount: number
+  conflictFileCount: number
+  conflicts: PakFileConflictEntry[]
+}
+
+export interface NexusUserValidationResult {
+  valid: boolean
+  name: string
+  isPremium: boolean
+  dailyRemaining?: string
+  hourlyRemaining?: string
+  message: string
+}
+
 export interface ProgressState {
   active: boolean
   title: string
   message: string
   value: number // 0-1
   canCancel: boolean
+  onCancel?: (() => void) | null
 }

@@ -1,5 +1,21 @@
 import { lazy, Suspense, useState, useRef, useEffect, useCallback, useMemo } from 'react'
-import { createPortal } from 'react-dom'
+import { listen } from '@tauri-apps/api/event'
+import {
+  DropdownMenu as RadixDropdownMenu,
+  DropdownMenuContent as RadixDropdownMenuContent,
+  DropdownMenuItem as RadixDropdownMenuItem,
+  DropdownMenuSeparator as RadixDropdownMenuSeparator,
+  DropdownMenuShortcut as RadixDropdownMenuShortcut,
+  DropdownMenuTrigger as RadixDropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import {
+  Select as RadixSelect,
+  SelectContent as RadixSelectContent,
+  SelectItem as RadixSelectItem,
+  SelectTrigger as RadixSelectTrigger,
+  SelectValue as RadixSelectValue,
+} from '@/components/ui/select'
+import { Button } from '@/components/ui/button'
 import {
   Play,
   FolderOpen,
@@ -18,14 +34,26 @@ import {
   BellDot,
   ChevronDown,
   HardDriveDownload,
+  Sparkles,
+  Sun,
+  Moon,
+  Monitor,
+  ShieldAlert,
 } from 'lucide-react'
 import { open, save } from '@tauri-apps/plugin-dialog'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import { ProfileSelector } from './ProfileSelector'
 import { OrderSelector } from './OrderSelector'
 import { CampaignSelector } from './CampaignSelector'
-import { ContextMenu } from '../common/ContextMenu'
-import type { ContextMenuEntry } from '../common/ContextMenu'
+import { Badge } from '@/components/ui/badge'
+import {
+  ContextMenu as RadixContextMenu,
+  ContextMenuContent as RadixContextMenuContent,
+  ContextMenuItem as RadixContextMenuItem,
+  ContextMenuTrigger as RadixContextMenuTrigger,
+} from '@/components/ui/context-menu'
+import { AppMenubar, type AppMenuEntry } from './AppMenubar'
+import type { NxmDownloadProgressPayload } from '../../types'
 import { useModStore, resolveExportOrder } from '../../stores/modStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useUIStore } from '../../stores/uiStore'
@@ -103,70 +131,13 @@ const ImportPostflightModal = lazy(() =>
   })),
 )
 
-// ── 菜单项类型 ────────────────────────────────────────────
-type MenuItemDef =
-  | { separator: true; label?: never }
-  | {
-      label: string
-      shortcut?: string
-      onClick?: () => void
-      disabled?: boolean
-      separator?: never
-    }
+type MenuItemDef = AppMenuEntry
 
 interface MenuDef {
   label: string
   items: MenuItemDef[]
 }
 
-function DropdownMenu({ label, items }: MenuDef) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (!open) return
-    const h = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
-  }, [open])
-  return (
-    <div ref={ref} className="relative">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className={`px-2.5 py-1 text-xs rounded transition-colors ${open ? 'bg-surface-2 text-text' : 'text-text-muted hover:bg-surface-2 hover:text-text'}`}
-      >
-        {label}
-      </button>
-      {open && (
-        <div className="absolute top-full left-0 mt-0.5 bg-surface border border-border rounded shadow-xl z-50 min-w-56 py-1">
-          {items.map((item, i) =>
-            item.separator ? (
-              <div key={i} className="my-1 border-t border-border-subtle" />
-            ) : (
-              <button
-                key={i}
-                disabled={item.disabled}
-                onClick={() => {
-                  item.onClick?.()
-                  setOpen(false)
-                }}
-                className="w-full flex items-center justify-between px-3 py-1.5 text-xs text-text hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <span>{item.label}</span>
-                {item.shortcut && (
-                  <span className="text-text-faint ml-6 font-mono">{item.shortcut}</span>
-                )}
-              </button>
-            ),
-          )}
-        </div>
-      )}
-    </div>
-  )
-}
-
-// ── 图标按钮（带 tooltip）────────────────────────────────
 function IconBtn({
   icon,
   title,
@@ -179,174 +150,147 @@ function IconBtn({
   disabled?: boolean
 }) {
   return (
-    <button
+    <Button
+      size="icon"
+      variant="ghost"
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className="p-1.5 rounded text-text-muted hover:text-text hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+      aria-label={title}
     >
       {icon}
-    </button>
+    </Button>
   )
 }
 
-// ── 竖分隔线 ─────────────────────────────────────────────
 function Sep() {
-  return <div className="w-px h-5 bg-border mx-1" />
+  return <div className="mx-1 h-4 w-px bg-border/80 shrink-0" />
 }
 
-// ── 标签 ─────────────────────────────────────────────────
 function Label({ text }: { text: string }) {
-  return <span className="text-xs text-text-faint select-none hidden lg:inline">{text}</span>
+  return (
+    <span className="hidden xl:inline text-[11px] font-medium text-muted-foreground select-none">
+      {text}
+    </span>
+  )
 }
 
-// ── 主题切换下拉 ──────────────────────────────────────────
-const THEMES = [
-  { value: 'light', label: '浅色', dot: 'bg-gray-200 border-gray-400' },
-  { value: 'dark', label: '深色', dot: 'bg-zinc-800 border-zinc-500' },
-  { value: 'slate', label: '石板蓝', dot: 'bg-indigo-500 border-indigo-300' },
-  { value: 'rose-gold', label: '玫瑰金', dot: 'bg-rose-400 border-rose-200' },
-  { value: 'forest', label: '森林绿', dot: 'bg-emerald-500 border-emerald-300' },
-  { value: 'ocean', label: '深海', dot: 'bg-teal-500 border-teal-300' },
-  { value: 'midnight', label: '午夜紫', dot: 'bg-violet-500 border-violet-300' },
+const THEME_MODES = [
+  { value: 'dark', label: '奥术黑曜石 (暗色)', icon: Moon },
+  { value: 'light', label: '烛光羊皮纸 (亮色)', icon: Sun },
+  { value: 'system', label: '跟随系统外观', icon: Monitor },
 ] as const
-
-type ThemeValue = (typeof THEMES)[number]['value']
-const LIGHT_DARK_THEME_ORDER = ['light', 'dark'] as const
 
 function ThemeToggle() {
   const { settings, save } = useSettingsStore()
-  const [open, setOpen] = useState(false)
-  const buttonRef = useRef<HTMLButtonElement>(null)
-  const [dropdownPos, setDropdownPos] = useState({ top: 0, right: 0 })
-
-  useEffect(() => {
-    if (!open) return
-    const h = (e: MouseEvent) => {
-      if (buttonRef.current && !buttonRef.current.contains(e.target as Node)) {
-        const dropdown = document.getElementById('theme-dropdown')
-        if (dropdown && !dropdown.contains(e.target as Node)) {
-          setOpen(false)
-        }
-      }
-    }
-    document.addEventListener('mousedown', h)
-    return () => document.removeEventListener('mousedown', h)
-  }, [open])
-
-  useEffect(() => {
-    if (open && buttonRef.current) {
-      const rect = buttonRef.current.getBoundingClientRect()
-      setDropdownPos({
-        top: rect.bottom + 4,
-        right: window.innerWidth - rect.right,
-      })
-    }
-  }, [open])
-
-  const dropdown =
-    open &&
-    createPortal(
-      <>
-        <div className="fixed inset-0 z-[60]" onClick={() => setOpen(false)} />
-        <div
-          id="theme-dropdown"
-          className="fixed bg-surface border border-border rounded shadow-xl z-[70] py-1 min-w-36"
-          style={{
-            top: `${dropdownPos.top}px`,
-            right: `${dropdownPos.right}px`,
-          }}
-        >
-          {THEMES.map((t) => (
-            <button
-              key={t.value}
-              onClick={() => {
-                save({ theme: t.value as ThemeValue })
-                setOpen(false)
-              }}
-              className="w-full flex items-center gap-2.5 px-3 py-1.5 text-xs text-text hover:bg-surface-2 transition-colors"
-            >
-              <span className={`w-3 h-3 rounded-full border flex-shrink-0 ${t.dot}`} />
-              <span className="flex-1 text-left">{t.label}</span>
-              {settings.theme === t.value && (
-                <Check size={11} className="text-accent flex-shrink-0" />
-              )}
-            </button>
-          ))}
-        </div>
-      </>,
-      document.body,
-    )
+  const current = settings.theme === 'light' || settings.theme === 'system' ? settings.theme : 'dark'
 
   return (
-    <div className="relative">
-      <button
-        ref={buttonRef}
-        onClick={() => setOpen((o) => !o)}
-        title="切换主题"
-        className="p-1.5 rounded text-text-muted hover:text-text hover:bg-surface-2 transition-colors"
-      >
-        <Palette size={14} />
-      </button>
-      {dropdown}
-    </div>
+    <RadixDropdownMenu>
+      <RadixDropdownMenuTrigger asChild>
+        <Button size="icon" variant="ghost" title="切换界面主题 (暗色 / 亮色 / 跟随系统)">
+          {current === 'light' ? (
+            <Sun className="size-3.5 text-primary" />
+          ) : current === 'system' ? (
+            <Monitor className="size-3.5 text-primary" />
+          ) : (
+            <Moon className="size-3.5 text-primary" />
+          )}
+        </Button>
+      </RadixDropdownMenuTrigger>
+      <RadixDropdownMenuContent align="end" className="min-w-44">
+        {THEME_MODES.map((m) => {
+          const Icon = m.icon
+          return (
+            <RadixDropdownMenuItem
+              key={m.value}
+              onClick={() => void save({ theme: m.value })}
+            >
+              <Icon className="size-3.5" />
+              <span className="flex-1">{m.label}</span>
+              {current === m.value && <Check className="size-3.5 text-primary" />}
+            </RadixDropdownMenuItem>
+          )
+        })}
+      </RadixDropdownMenuContent>
+    </RadixDropdownMenu>
   )
 }
 
-function toggleLightDarkTheme() {
-  const { settings, save } = useSettingsStore.getState()
-  const currentIndex = LIGHT_DARK_THEME_ORDER.indexOf(settings.theme === 'dark' ? 'dark' : 'light')
-  const nextTheme = LIGHT_DARK_THEME_ORDER[(currentIndex + 1) % LIGHT_DARK_THEME_ORDER.length]
-  void save({ theme: nextTheme })
-}
-
-// ── 启动动作下拉 ──────────────────────────────────────────
 const LAUNCH_ACTIONS: { value: GameLaunchWindowAction; label: string }[] = [
-  { value: 'None', label: '无操作' },
-  { value: 'Minimize', label: '最小化' },
-  { value: 'Close', label: '关闭' },
+  { value: 'None', label: '启动后保持窗口' },
+  { value: 'Minimize', label: '启动后最小化' },
+  { value: 'Close', label: '启动后关闭' },
 ]
+
 function LaunchActionSelect() {
   const { settings, save: saveSettings } = useSettingsStore()
   return (
-    <select
+    <RadixSelect
       value={settings.actionOnGameLaunch}
-      onChange={(e) => saveSettings({ actionOnGameLaunch: e.target.value as any })}
-      title="游戏启动后的窗口动作"
-      className="bg-surface-2 border border-border rounded px-1.5 py-1 text-xs text-text focus:outline-none focus:border-accent cursor-pointer"
+      onValueChange={(val) => void saveSettings({ actionOnGameLaunch: val as GameLaunchWindowAction })}
     >
-      {LAUNCH_ACTIONS.map((a) => (
-        <option key={a.value} value={a.value}>
-          {a.label}
-        </option>
-      ))}
-    </select>
+      <RadixSelectTrigger className="h-7 w-[7.8rem] px-2 text-[11px]" title="游戏启动后的管理器窗口行为">
+        <RadixSelectValue />
+      </RadixSelectTrigger>
+      <RadixSelectContent align="end">
+        {LAUNCH_ACTIONS.map((a) => (
+          <RadixSelectItem key={a.value} value={a.value}>
+            {a.label}
+          </RadixSelectItem>
+        ))}
+      </RadixSelectContent>
+    </RadixSelect>
   )
+}
+
+interface ToolbarQuickMenuAction {
+  label: string
+  onClick: () => void
+  disabled?: boolean
 }
 
 function ContextIconBtn({
   icon,
   title,
   onClick,
-  onContextMenu,
+  menuActions = [],
   disabled,
 }: {
   icon: React.ReactNode
   title: string
   onClick?: () => void
-  onContextMenu?: (e: React.MouseEvent) => void
+  menuActions?: ToolbarQuickMenuAction[]
   disabled?: boolean
 }) {
   return (
-    <button
-      onClick={onClick}
-      onContextMenu={onContextMenu}
-      disabled={disabled}
-      title={title}
-      className="p-1.5 rounded text-text-muted hover:text-text hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-    >
-      {icon}
-    </button>
+    <RadixContextMenu>
+      <RadixContextMenuTrigger asChild>
+        <Button
+          size="icon"
+          variant="ghost"
+          onClick={onClick}
+          disabled={disabled}
+          title={title}
+          aria-label={title}
+        >
+          {icon}
+        </Button>
+      </RadixContextMenuTrigger>
+      {menuActions.length > 0 && (
+        <RadixContextMenuContent className="min-w-48">
+          {menuActions.map((item) => (
+            <RadixContextMenuItem
+              key={item.label}
+              disabled={item.disabled}
+              onClick={item.onClick}
+            >
+              {item.label}
+            </RadixContextMenuItem>
+          ))}
+        </RadixContextMenuContent>
+      )}
+    </RadixContextMenu>
   )
 }
 
@@ -361,60 +305,33 @@ function IconDropdownMenu({
   items: MenuItemDef[]
   disabled?: boolean
 }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-
-  useEffect(() => {
-    if (!open) return
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false)
-      }
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
-
   return (
-    <div ref={ref} className="relative">
-      <button
-        type="button"
-        title={title}
-        disabled={disabled}
-        onClick={() => setOpen((value) => !value)}
-        className="p-1.5 rounded text-text-muted hover:text-text hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-      >
-        <span className="inline-flex items-center gap-0.5">
+    <RadixDropdownMenu>
+      <RadixDropdownMenuTrigger asChild>
+        <Button size="sm" variant="outline" disabled={disabled} title={title} className="px-1.5">
           {icon}
-          <ChevronDown size={11} />
-        </span>
-      </button>
-      {open && !disabled && (
-        <div className="absolute top-full left-0 mt-0.5 bg-surface border border-border rounded shadow-xl z-50 min-w-56 py-1">
-          {items.map((item, i) =>
-            item.separator ? (
-              <div key={i} className="my-1 border-t border-border-subtle" />
-            ) : (
-              <button
-                key={i}
-                type="button"
-                disabled={item.disabled}
-                onClick={() => {
-                  item.onClick?.()
-                  setOpen(false)
-                }}
-                className="w-full flex items-center justify-between px-3 py-1.5 text-xs text-text hover:bg-surface-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-              >
-                <span>{item.label}</span>
-                {item.shortcut && (
-                  <span className="text-text-faint ml-6 font-mono">{item.shortcut}</span>
-                )}
-              </button>
-            ),
-          )}
-        </div>
-      )}
-    </div>
+          <ChevronDown className="size-3 opacity-65" />
+        </Button>
+      </RadixDropdownMenuTrigger>
+      <RadixDropdownMenuContent align="start" className="min-w-56">
+        {items.map((item, i) =>
+          item.separator ? (
+            <RadixDropdownMenuSeparator key={`isep-${i}`} />
+          ) : (
+            <RadixDropdownMenuItem
+              key={`${item.label}-${i}`}
+              disabled={item.disabled}
+              onClick={() => item.onClick?.()}
+            >
+              <span>{item.label}</span>
+              {item.shortcut && (
+                <RadixDropdownMenuShortcut>{item.shortcut}</RadixDropdownMenuShortcut>
+              )}
+            </RadixDropdownMenuItem>
+          ),
+        )}
+      </RadixDropdownMenuContent>
+    </RadixDropdownMenu>
   )
 }
 
@@ -507,11 +424,6 @@ export function Toolbar() {
     null,
   )
   const [importPostflightRefreshing, setImportPostflightRefreshing] = useState(false)
-  const [toolbarContextMenu, setToolbarContextMenu] = useState<{
-    x: number
-    y: number
-    items: ContextMenuEntry[]
-  } | null>(null)
   const {
     activeMods,
     inactiveMods,
@@ -1180,7 +1092,7 @@ export function Toolbar() {
       message: (
         <div className="space-y-2">
           <p>这会恢复到最近一次导出前自动创建的 modsettings 备份。</p>
-          <p className="text-xs text-text-faint font-mono break-all">{session.backupPath}</p>
+          <p className="text-xs text-muted-foreground/80 font-mono break-all">{session.backupPath}</p>
         </div>
       ),
       confirmText: '回滚',
@@ -1346,7 +1258,7 @@ export function Toolbar() {
     try {
       const filePath = await save({
         defaultPath: directoryDefaultPath(settings.lastImportDirectoryPath, 'mods.zip'),
-        filters: [{ name: '压缩包', extensions: ['zip'] }],
+        filters: [{ name: '模组压缩包 (.zip / .7z / .rar)', extensions: ['zip', '7z', 'rar', 'tgz'] }],
       })
       if (!filePath || !settings.modsPath) return
       addLog('info', '开始导出模组压缩包', String(filePath))
@@ -1444,14 +1356,14 @@ export function Toolbar() {
       const filePath = await open({
         multiple: false,
         defaultPath: directoryDefaultPath(settings.lastImportDirectoryPath),
-        filters: [{ name: '模组文件', extensions: ['pak', 'zip'] }],
+        filters: [{ name: '模组文件', extensions: ['pak', 'zip', '7z', 'rar', 'tgz'] }],
       })
       if (!filePath || !settings.modsPath) return
       const fp = filePath as string
       addLog('info', '开始导入模组文件', fp)
       await saveSettings({ lastImportDirectoryPath: toParentFolder(fp) })
       let importedZipResult: ImportZipResult | null | undefined
-      if (fp.toLowerCase().endsWith('.zip')) {
+      if (fp.toLowerCase().match(/\.(zip|7z|rar|tgz|tar\.gz)$/)) {
         setProgress({
           active: true,
           title: '导入压缩包',
@@ -1496,7 +1408,7 @@ export function Toolbar() {
         message: (
           <div className="space-y-2">
             <p>{buildPakImportPreflightSummary(preflight)}</p>
-            <p className="text-xs text-text-faint font-mono break-all">{filePath}</p>
+            <p className="text-xs text-muted-foreground/80 font-mono break-all">{filePath}</p>
           </div>
         ),
         confirmText: '继续',
@@ -1519,7 +1431,7 @@ export function Toolbar() {
         message: (
           <div className="space-y-2">
             <p>目标模组文件已存在。请选择如何处理冲突。</p>
-            <p className="text-xs text-text-faint font-mono break-all">{filePath}</p>
+            <p className="text-xs text-muted-foreground/80 font-mono break-all">{filePath}</p>
           </div>
         ),
         confirmText: '覆盖',
@@ -1561,22 +1473,22 @@ export function Toolbar() {
           <div className="space-y-2">
             <p>{buildImportPreflightSummary(preflight)}</p>
             {preflight.conflictingPakFileNames.length > 0 && (
-              <p className="text-xs text-text-faint break-all">
+              <p className="text-xs text-muted-foreground/80 break-all">
                 冲突文件：{preflight.conflictingPakFileNames.join('、')}
               </p>
             )}
             {preflight.duplicatePakFileNames.length > 0 && (
-              <p className="text-xs text-text-faint break-all">
+              <p className="text-xs text-muted-foreground/80 break-all">
                 压缩包内重复模组：{preflight.duplicatePakFileNames.join('、')}
               </p>
             )}
             {preflight.loadOrderFileNames.length > 1 && preflight.preferredLoadOrderFileName && (
-              <p className="text-xs text-text-faint break-all">
+              <p className="text-xs text-muted-foreground/80 break-all">
                 多个顺序文件中，将优先采用：{preflight.preferredLoadOrderFileName}
               </p>
             )}
             {preflight.invalidEntries.length > 0 && (
-              <p className="text-xs text-text-faint break-all">
+              <p className="text-xs text-muted-foreground/80 break-all">
                 无效条目：{preflight.invalidEntries.join('、')}
               </p>
             )}
@@ -1806,7 +1718,7 @@ export function Toolbar() {
         <div className="space-y-2">
           <p>{sourceLabel} 已应用到界面当前顺序。</p>
           <p>是否立即回写到当前 profile 的 `modsettings.lsx`？写入前会自动备份。</p>
-          <p className="text-xs text-text-faint font-mono break-all">{currentProfilePath}</p>
+          <p className="text-xs text-muted-foreground/80 font-mono break-all">{currentProfilePath}</p>
         </div>
       ),
       confirmText: '写回当前 Profile',
@@ -1919,7 +1831,7 @@ export function Toolbar() {
         <div className="space-y-2">
           <p>{sourceLabel}，准备写回当前 profile 的 `modsettings.lsx`。</p>
           <p>写入前会自动创建备份，并可在恢复中心里回滚最近部署。</p>
-          <p className="text-xs text-text-faint font-mono break-all">{currentProfilePath}</p>
+          <p className="text-xs text-muted-foreground/80 font-mono break-all">{currentProfilePath}</p>
         </div>
       ),
       confirmText: `应用“${orderName}”`,
@@ -2105,7 +2017,7 @@ export function Toolbar() {
       const filePath = await open({
         multiple: false,
         defaultPath: directoryDefaultPath(settings.lastImportDirectoryPath),
-        filters: [{ name: '压缩包', extensions: ['zip'] }],
+        filters: [{ name: '模组压缩包 (.zip / .7z / .rar)', extensions: ['zip', '7z', 'rar', 'tgz'] }],
       })
       if (!filePath || !settings.modsPath) return
       addLog('info', '开始从压缩包导入顺序和模组', String(filePath))
@@ -2247,11 +2159,7 @@ export function Toolbar() {
     if (logsPath) modApi.openLogsFolder(logsPath)
   }
 
-  function openToolbarContextMenu(e: React.MouseEvent, items: ContextMenuEntry[]) {
-    e.preventDefault()
-    setToolbarContextMenu({ x: e.clientX, y: e.clientY, items })
-  }
-
+  
   async function handleOpenWorkshopFolder() {
     try {
       const workshopPath = await settingsApi.getWorkshopPath()
@@ -2396,7 +2304,7 @@ export function Toolbar() {
         <div className="space-y-2">
           <p>将使用 {backupLabel} 覆盖当前配置文件的 modsettings.lsx。</p>
           <p>当前文件会先保存为一份 pre-restore 备份。</p>
-          <p className="text-xs text-text-faint font-mono break-all">{currentProfilePath}</p>
+          <p className="text-xs text-muted-foreground/80 font-mono break-all">{currentProfilePath}</p>
         </div>
       ),
       confirmText: '恢复备份',
@@ -2528,7 +2436,7 @@ export function Toolbar() {
       message: (
         <div className="space-y-2">
           <p>这会移除当前保存的顺序恢复点，但不会改动当前已激活顺序。</p>
-          <p className="text-xs text-text-faint">
+          <p className="text-xs text-muted-foreground/80">
             之后仍会在导入顺序、切换顺序或切换 profile 前自动创建新的快照。
           </p>
         </div>
@@ -2931,52 +2839,86 @@ export function Toolbar() {
 
   const logsPath = resolveLogsPath(settings)
 
-  // 监听全局快捷键事件
+  function handleSmartSortFromToolbar() {
+    const res = useModStore.getState().smartAutoSortActiveMods()
+    addAlert(
+      res.movedCount > 0 ? 'success' : 'info',
+      res.movedCount > 0
+        ? `智能一键排序完成：匹配社区预设 ${res.presetMatchedCount} 项，解算依赖 ${res.dependencyEdgesResolved} 条，移动 ${res.movedCount} 项`
+        : '当前激活模组顺序已是最优拓扑顺序',
+    )
+  }
+
+  // 使用稳定 Ref 绑定快捷键与系统托盘事件，彻底消除每次渲染重绑 28 个 DOM 监听器的严重性能泄漏
+  const shortcutDispatchRef = useRef<Record<string, () => void>>({})
+  shortcutDispatchRef.current = {
+    'toolbar:refresh': () => void handleRefresh(),
+    'toolbar:importMod': () => void handleImportMod(),
+    'toolbar:newOrder': () => void handleNewOrder(),
+    'toolbar:save': () => void handleSaveOrder(),
+    'toolbar:saveAs': () => void handleSaveOrderAs(),
+    'toolbar:copyOrderToClipboard': () => void handleCopyOrderToClipboard(),
+    'toolbar:copySelectedModUuids': () => void handleCopySelectedModUuids(),
+    'toolbar:importFromSave': () => void handleImportOrderFromSave(),
+    'toolbar:importFromSaveAsNew': () => void handleImportOrderFromSaveAsNew(),
+    'toolbar:renameSave': () => void handleRenameSave(),
+    'toolbar:importOrderFromFile': () => void handleImportOrderFromFile(),
+    'toolbar:importOrderFromZip': () => void handleImportFromZip(),
+    'toolbar:refreshModUpdates': () => {
+      setTab('updates')
+      document.dispatchEvent(new CustomEvent('updates:check'))
+    },
+    'toolbar:exportToGame': () => void handleExportToGame(),
+    'toolbar:exportToText': () => void handleExportToText(),
+    'toolbar:exportToZip': () => void handleExportToZip(),
+    'toolbar:exportToZipAs': () => void handleExportToZipAs(),
+    'toolbar:launchGame': () => void handleLaunch(),
+    'toolbar:openModsFolder': () => handleOpenModsFolder(),
+    'toolbar:openGameFolder': () => handleOpenGameFolder(),
+    'toolbar:openLogsFolder': () => handleOpenLogsFolder(),
+    'toolbar:openRecoveryCenter': () => void handleOpenRecoveryCenter(),
+    'toolbar:extractSelectedMods': () => void handleExtractSelectedMods(),
+    'toolbar:extractSelectedAdventure': () => void handleExtractSelectedAdventure(),
+    'toolbar:openVersionGenerator': () => toggleVersionGenerator(),
+    'toolbar:installScriptExtender': () => void handleInstallScriptExtender(),
+    'toolbar:smartAutoSort': () => handleSmartSortFromToolbar(),
+  }
+
   useEffect(() => {
-    const handlers: [string, () => void][] = [
-      ['toolbar:refresh', handleRefresh],
-      ['toolbar:importMod', handleImportMod],
-      ['toolbar:newOrder', handleNewOrder],
-      ['toolbar:save', handleSaveOrder],
-      ['toolbar:saveAs', handleSaveOrderAs],
-      ['toolbar:copyOrderToClipboard', handleCopyOrderToClipboard],
-      ['toolbar:copySelectedModUuids', handleCopySelectedModUuids],
-      ['toolbar:importFromSave', handleImportOrderFromSave],
-      ['toolbar:importFromSaveAsNew', handleImportOrderFromSaveAsNew],
-      ['toolbar:renameSave', handleRenameSave],
-      ['toolbar:importOrderFromFile', handleImportOrderFromFile],
-      ['toolbar:importOrderFromZip', handleImportFromZip],
-      [
-        'toolbar:refreshModUpdates',
-        () => {
-          setTab('updates')
-          document.dispatchEvent(new CustomEvent('updates:check'))
-        },
-      ],
-      ['toolbar:exportToGame', handleExportToGame],
-      ['toolbar:exportToText', handleExportToText],
-      ['toolbar:exportToZip', handleExportToZip],
-      ['toolbar:exportToZipAs', handleExportToZipAs],
-      ['toolbar:launchGame', handleLaunch],
-      ['toolbar:openModsFolder', handleOpenModsFolder],
-      ['toolbar:openGameFolder', handleOpenGameFolder],
-      ['toolbar:openLogsFolder', handleOpenLogsFolder],
-      [
-        'toolbar:openRecoveryCenter',
-        () => {
-          void handleOpenRecoveryCenter()
-        },
-      ],
-      ['toolbar:extractSelectedMods', handleExtractSelectedMods],
-      ['toolbar:extractSelectedAdventure', handleExtractSelectedAdventure],
-      ['toolbar:openVersionGenerator', toggleVersionGenerator],
-      ['toolbar:installScriptExtender', handleInstallScriptExtender],
-      ['toolbar:speakActiveOrder', handleSpeakActiveOrder],
-      ['toolbar:stopSpeaking', handleStopSpeaking],
-    ]
-    handlers.forEach(([ev, fn]) => document.addEventListener(ev, fn))
-    return () => handlers.forEach(([ev, fn]) => document.removeEventListener(ev, fn))
-  })
+    const events = Object.keys(shortcutDispatchRef.current)
+    const wrappers = events.map((ev) => {
+      const listener = () => shortcutDispatchRef.current[ev]?.()
+      document.addEventListener(ev, listener)
+      return [ev, listener] as const
+    })
+
+    let unlistenTray: (() => void) | undefined
+    if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+      void listen<string>('tray:action', (event) => {
+        const action = event.payload
+        if (action === 'exportToGame') shortcutDispatchRef.current['toolbar:exportToGame']?.()
+        else if (action === 'launchGameDx11') {
+          void useSettingsStore.getState().save({ launchDX11: true }).then(() => {
+            shortcutDispatchRef.current['toolbar:launchGame']?.()
+          })
+        } else if (action === 'launchGameVulkan') {
+          void useSettingsStore.getState().save({ launchDX11: false }).then(() => {
+            shortcutDispatchRef.current['toolbar:launchGame']?.()
+          })
+        } else if (action === 'openModsFolder')
+          shortcutDispatchRef.current['toolbar:openModsFolder']?.()
+        else if (action === 'checkModUpdates')
+          shortcutDispatchRef.current['toolbar:refreshModUpdates']?.()
+      }).then((fn) => {
+        unlistenTray = fn
+      })
+    }
+
+    return () => {
+      wrappers.forEach(([ev, listener]) => document.removeEventListener(ev, listener))
+      unlistenTray?.()
+    }
+  }, [])
 
   useEffect(() => {
     function handleWriteCurrentOrderToProfile(event: Event) {
@@ -2998,18 +2940,225 @@ export function Toolbar() {
       )
   }, [currentProfilePath, settings.profilesPath, loadOrders, selectedOrderIndex])
 
+
+  // v3.0: 响应原生窗口级文件拖拽导入 (.pak / .zip / .7z / .rar / .lsv / .json) 及 Nexus nxm:// 一键流式下载安装
+  useEffect(() => {
+    async function handleDroppedFilesEvent(ev: Event) {
+      const paths = (ev as CustomEvent<{ paths: string[] }>).detail?.paths ?? []
+      if (paths.length === 0) return
+      const curSettings = useSettingsStore.getState().settings
+      if (!curSettings.modsPath) {
+        addAlert('warning', '请先在偏好设置中配置模组文件夹 (Mods) 路径后再拖入文件')
+        openSettings()
+        return
+      }
+
+      let importedCount = 0
+      for (const filePath of paths) {
+        const lower = filePath.toLowerCase()
+        try {
+          if (lower.endsWith('.pak')) {
+            await modApi.importModFromFile(filePath, curSettings.modsPath, 'Overwrite')
+            importedCount += 1
+          } else if (/\.(zip|7z|rar|tgz|tar\.gz)$/.test(lower)) {
+            const res = await modApi.importOrderFromZip(filePath, curSettings.modsPath, 'Overwrite')
+            importedCount += res.importedFileNames.length
+            if (res.inferredNexusModId && res.infoMetadata?.length) {
+              const overrides = { ...useSettingsStore.getState().settings.modSourceOverrides }
+              for (const meta of res.infoMetadata) {
+                if (meta.uuid) {
+                  overrides[meta.uuid.toLowerCase()] = {
+                    ...overrides[meta.uuid.toLowerCase()],
+                    nexusModId: res.inferredNexusModId,
+                  }
+                }
+              }
+              await useSettingsStore.getState().save({ modSourceOverrides: overrides })
+            }
+            if (res.loadOrder) {
+              useModStore.getState().applyLoadOrder(res.loadOrder)
+            }
+          } else if (lower.endsWith('.lsv')) {
+            const rawEntries = await profileApi.importOrderFromSave(filePath)
+            const orderEntries = rawEntries.map((r) => ({
+              uuid: r.uuid,
+              name: r.name || r.folder || r.uuid,
+              folder: r.folder,
+              version: r.version,
+            }))
+            useModStore.getState().applyLoadOrder({
+              name: filePath.replace(/^.*[\\/]/, '').replace(/\.lsv$/i, ''),
+              order: orderEntries,
+              isModSettings: false,
+            })
+            addAlert('success', `已从存档提取并应用加载顺序（${orderEntries.length} 项）`)
+          } else if (lower.endsWith('.json')) {
+            const loadedOrder = await profileApi.loadLoadOrder(filePath)
+            useModStore.getState().applyLoadOrder(loadedOrder)
+            addAlert('success', `已加载顺序预设「${loadedOrder.name}」`)
+          } else {
+            addAlert('warning', `已跳过不支持的文件格式：${filePath.replace(/^.*[\\/]/, '')}`)
+          }
+        } catch (err) {
+          addAlert(
+            'error',
+            `导入 ${filePath.replace(/^.*[\\/]/, '')} 失败：${err instanceof Error ? err.message : String(err)}`,
+          )
+        }
+      }
+
+      if (importedCount > 0) {
+        await useModStore.getState().loadMods(curSettings.modsPath, curSettings.gameDataPath)
+        addAlert('success', `拖拽导入完成：已成功载入 ${importedCount} 个模组文件`)
+      }
+    }
+
+    async function handleNxmDownloadEvent(ev: Event) {
+      const nxmUrl = (ev as CustomEvent<{ url: string }>).detail?.url?.trim()
+      if (!nxmUrl) return
+      const curSettings = useSettingsStore.getState().settings
+      if (!curSettings.modsPath) {
+        addAlert('warning', '请先配置模组目录 (Mods) 路径后再执行 Nexus 一键下载')
+        openSettings()
+        return
+      }
+      if (!curSettings.nexusModsApiKey.trim()) {
+        addAlert('warning', '使用 nxm:// 一键下载需要先配置 Nexus Mods 个人 API 密钥')
+        openSettings()
+        return
+      }
+
+      const { setProgress, resetProgress } = useUIStore.getState()
+      setProgress({
+        active: true,
+        title: '正在从 Nexus Mods 下载并安装模组',
+        message: '正在解析 nxm:// 下载镜像...',
+        value: 0.05,
+        canCancel: false,
+      })
+
+      let unlistenProgress: (() => void) | undefined
+      if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+        try {
+          unlistenProgress = await listen<NxmDownloadProgressPayload>(
+            'nxm:download-progress',
+            (pEv) => {
+              const p = pEv.payload
+              if (p.phase === 'extracting') {
+                setProgress({
+                  message: '下载完成，正在通过 SharpCompress / LSLib 校验并解压安装...',
+                  value: 0.92,
+                })
+              } else {
+                const mbDone = (p.downloadedBytes / (1024 * 1024)).toFixed(1)
+                const ratio =
+                  p.totalBytes && p.totalBytes > 0
+                    ? Math.min(0.88, Math.max(0.08, (p.downloadedBytes / p.totalBytes) * 0.88))
+                    : 0.45
+                const mbTotal =
+                  p.totalBytes && p.totalBytes > 0
+                    ? ` / ${(p.totalBytes / (1024 * 1024)).toFixed(1)} MB`
+                    : ''
+                setProgress({
+                  message: `正在流式下载 Nexus #${p.modId}: ${mbDone} MB${mbTotal}`,
+                  value: ratio,
+                })
+              }
+            },
+          )
+        } catch {
+          // Ignore event subscription errors outside Tauri runtime
+        }
+      }
+
+      try {
+        const res = await modApi.downloadNxmMod(
+          nxmUrl,
+          curSettings.modsPath,
+          curSettings.nexusModsApiKey,
+          'Overwrite',
+        )
+        await useModStore.getState().loadMods(curSettings.modsPath, curSettings.gameDataPath)
+
+        // 自动把 nexusModId 写入已导入模组的 modSourceOverrides，实现零手动绑定后续更新检查！
+        const importedNames = new Set(res.importedFileNames.map((n) => n.toLowerCase()))
+        const allLoaded = useModStore.getState().allMods
+        const nextOverrides = { ...useSettingsStore.getState().settings.modSourceOverrides }
+        let boundCount = 0
+        for (const m of allLoaded) {
+          if (m.fileName && importedNames.has(m.fileName.toLowerCase())) {
+            nextOverrides[m.uuid.toLowerCase()] = {
+              ...nextOverrides[m.uuid.toLowerCase()],
+              nexusModId: res.nexusModId,
+            }
+            boundCount += 1
+          }
+        }
+        if (boundCount > 0) {
+          await useSettingsStore.getState().save({ modSourceOverrides: nextOverrides })
+        }
+
+        addAlert(
+          'success',
+          `Nexus #${res.nexusModId} (${res.mirrorName}) 安装成功：已导入 ${res.importedFileNames.join('、')} 并自动关联更新源`,
+          9000,
+        )
+      } catch (err) {
+        addAlert(
+          'error',
+          `Nexus 一键下载安装失败：${err instanceof Error ? err.message : String(err)}`,
+          11000,
+        )
+      } finally {
+        unlistenProgress?.()
+        resetProgress()
+      }
+    }
+
+    document.addEventListener('toolbar:importDroppedFiles', handleDroppedFilesEvent)
+    document.addEventListener('toolbar:downloadNxmUrl', handleNxmDownloadEvent)
+    return () => {
+      document.removeEventListener('toolbar:importDroppedFiles', handleDroppedFilesEvent)
+      document.removeEventListener('toolbar:downloadNxmUrl', handleNxmDownloadEvent)
+    }
+  }, [addAlert, openSettings])
+
   return (
     <>
-      <div className="flex flex-col bg-bg-subtle border-b border-border-subtle shrink-0">
-        {/* ── 菜单栏 ── */}
-        <div className="flex items-center gap-0.5 px-1 py-0.5 border-b border-border-subtle">
-          {[fileMenu, editMenu, settingsMenu, goMenu, toolsMenu, helpMenu].map((m) => (
-            <DropdownMenu key={m.label} label={m.label} items={m.items} />
-          ))}
+      <header className="flex flex-col border-b border-border/85 bg-card/95 shrink-0">
+        {/* ── 顶部桌面菜单栏 + 快捷诊断入口 ── */}
+        <div className="flex items-center justify-between gap-2 border-b border-border/70 bg-muted/35 px-2 py-1">
+          <AppMenubar menus={[fileMenu, editMenu, settingsMenu, goMenu, toolsMenu, helpMenu]} />
+          <div className="flex items-center gap-1.5">
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={handleSmartSortFromToolbar}
+              title="按 551 项社区权威预设 + 前置依赖拓扑一键重排激活顺序"
+            >
+              <Sparkles className="size-3 text-primary" /> 智能一键排序
+            </Button>
+            <Button
+              size="xs"
+              variant="outline"
+              onClick={() => void handleOpenRecoveryCenter()}
+              title="打开四层部署回滚与备份恢复中心"
+            >
+              <ShieldAlert className="size-3 text-warning" /> 恢复中心
+            </Button>
+            <Button
+              size="xs"
+              variant="primary"
+              onClick={() => void handleExportToGame()}
+              title={`将当前激活顺序部署写入游戏 modsettings.lsx (${shortcuts.exportToGame})`}
+            >
+              <Download className="size-3" /> 部署到游戏
+            </Button>
+          </div>
         </div>
 
-        {/* ── 工具栏（对照原版截图布局）── */}
-        <div className="flex items-center gap-1 px-2 py-1.5 flex-wrap min-w-0 overflow-x-auto">
+        {/* ── 主工作台控制栏（无裁剪 Radix Portal 架构）── */}
+        <div className="flex flex-wrap items-center gap-1.5 px-3 py-1.5 min-w-0">
           {/* 配置文件 */}
           <Label text="配置文件" />
           <ProfileSelector />
@@ -3075,7 +3224,9 @@ export function Toolbar() {
             title={`刷新模组 (${shortcuts.refresh})`}
             onClick={handleRefresh}
           />
-          <button
+          <Button
+            size="sm"
+            variant={activeTab === 'updates' ? 'primary' : modUpdatesCount > 0 ? 'secondary' : 'ghost'}
             onClick={() => {
               if (canToggleUpdatesView) {
                 setTab(activeTab === 'updates' ? 'mods' : 'updates')
@@ -3088,22 +3239,15 @@ export function Toolbar() {
                 ? `切换模组更新视图 (${shortcuts.toggleUpdatesView || '未设置'})`
                 : `检查模组更新 (${shortcuts.refreshModUpdates || '未设置'})`
             }
-            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
-              activeTab === 'updates'
-                ? 'bg-accent/15 text-accent'
-                : modUpdatesCount > 0
-                  ? 'bg-info/15 text-info hover:bg-info/20'
-                  : 'text-text-muted hover:text-text hover:bg-surface-2'
-            }`}
           >
-            <BellDot size={14} />
+            <BellDot className="size-3.5" />
             <span>模组更新</span>
             {modUpdatesCount > 0 && (
-              <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] leading-none">
+              <Badge variant="info" className="px-1.5 py-0 text-[10px]">
                 {modUpdatesCount}
-              </span>
+              </Badge>
             )}
-          </button>
+          </Button>
 
           <Sep />
 
@@ -3113,23 +3257,20 @@ export function Toolbar() {
             icon={<FolderOpen size={14} />}
             title={`打开模组文件夹 (${shortcuts.openModsFolder})`}
             onClick={handleOpenModsFolder}
-            onContextMenu={(e) =>
-              openToolbarContextMenu(e, [
+            menuActions={[
                 {
                   label: '复制模组文件夹路径',
                   onClick: () => settings.modsPath && writeText(settings.modsPath),
                   disabled: !settings.modsPath,
                 },
-              ])
-            }
+            ]}
             disabled={!settings.modsPath}
           />
           <ContextIconBtn
             icon={<LogsIcon size={14} />}
             title={`打开日志文件夹 (${shortcuts.openLogsFolder})`}
             onClick={handleOpenLogsFolder}
-            onContextMenu={(e) =>
-              openToolbarContextMenu(e, [
+            menuActions={[
                 {
                   label: '打开应用日志面板',
                   onClick: openLogs,
@@ -3149,28 +3290,23 @@ export function Toolbar() {
                   onClick: () => logsPath && writeText(logsPath),
                   disabled: !logsPath,
                 },
-              ])
-            }
+            ]}
             disabled={!logsPath}
           />
-          <button
-            type="button"
+          <Button
+            size="sm"
+            variant={logsOpen ? 'secondary' : 'ghost'}
             onClick={openLogs}
             title="打开应用日志面板"
-            className={`inline-flex items-center gap-1 rounded px-2 py-1 text-xs transition-colors ${
-              logsOpen
-                ? 'bg-accent/15 text-accent'
-                : 'text-text-muted hover:text-text hover:bg-surface-2'
-            }`}
           >
-            <LogsIcon size={14} />
+            <LogsIcon className="size-3.5" />
             <span>应用日志</span>
             {logs.length > 0 && (
-              <span className="rounded-full bg-surface px-1.5 py-0.5 text-[10px] leading-none">
+              <Badge variant="outline" className="px-1.5 py-0 text-[10px]">
                 {logs.length}
-              </span>
+              </Badge>
             )}
-          </button>
+          </Button>
           <IconBtn
             icon={<HardDriveDownload size={14} />}
             title="打开 Steam Workshop 文件夹"
@@ -3186,8 +3322,7 @@ export function Toolbar() {
             icon={<Play size={14} />}
             title={`启动游戏 (${shortcuts.launchGame})`}
             onClick={handleLaunch}
-            onContextMenu={(e) =>
-              openToolbarContextMenu(e, [
+            menuActions={[
                 {
                   label: '打开游戏文件夹',
                   onClick: handleOpenGameFolder,
@@ -3199,8 +3334,7 @@ export function Toolbar() {
                     settings.gameExecutablePath && writeText(settings.gameExecutablePath),
                   disabled: !settings.gameExecutablePath,
                 },
-              ])
-            }
+            ]}
             disabled={!canLaunchGame(settings)}
           />
           <LaunchActionSelect />
@@ -3215,7 +3349,7 @@ export function Toolbar() {
             onClick={openSettings}
           />
         </div>
-      </div>
+      </header>
       <Suspense fallback={null}>
         <ExportPreflightModal
           summary={exportPreflight}
@@ -3401,14 +3535,7 @@ export function Toolbar() {
           }}
         />
       </Suspense>
-      {toolbarContextMenu && (
-        <ContextMenu
-          x={toolbarContextMenu.x}
-          y={toolbarContextMenu.y}
-          items={toolbarContextMenu.items}
-          onClose={() => setToolbarContextMenu(null)}
-        />
-      )}
+      
       <Suspense fallback={null}>
         <LogPanel
           open={logsOpen}

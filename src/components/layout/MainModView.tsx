@@ -1,52 +1,53 @@
-import { useEffect, useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import {
+  DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  PointerSensor,
+  closestCenter,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+  type DragStartEvent,
+} from '@dnd-kit/core'
+import { arrayMove, sortableKeyboardCoordinates } from '@dnd-kit/sortable'
+import { open } from '@tauri-apps/plugin-dialog'
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  ChevronUp,
+  GripVertical,
+  Sparkles,
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import {
+  ResizableHandle,
+  ResizablePanel,
+  ResizablePanelGroup,
+} from '@/components/ui/resizable'
+import { ModList } from '../mod-list/ModList'
+import { ModDetailPanel } from '../mod-list/ModDetailPanel'
 import { useModStore } from '../../stores/modStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { ModList } from '../mod-list/ModList'
-import { ModDetailPanel } from '../mod-list/ModDetailPanel'
-import { Button } from '../common'
-import {
-  ChevronRight,
-  ChevronLeft,
-  ChevronsRight,
-  ChevronsLeft,
-  PanelRightClose,
-  PanelRightOpen,
-} from 'lucide-react'
 import { modApi, settingsApi } from '../../api/tauri-api'
-import type { ModData } from '../../types'
 import { matchesKeybinding } from '../../config/keybindings'
+import { getCachedScriptExtenderStatus } from '../../lib/scriptExtenderStatusCache'
+import { subscribeAppEvent } from '../../lib/appEvents'
 import {
   findAdjacentVisibleUuid,
   findSelectedMod,
   indexModsByUuid,
   selectModsByUuid,
 } from '../../lib/mainModSelection'
-import { getCachedScriptExtenderStatus } from '../../lib/scriptExtenderStatusCache'
-import { open } from '@tauri-apps/plugin-dialog'
+import type { ModData } from '../../types'
 
-// 详情面板：宽窗口时固定显示，窄窗口时可折叠
-function DetailPanel({ mod }: { mod: ModData | null }) {
-  const [collapsed, setCollapsed] = useState(false)
-
-  return (
-    <div
-      className={`shrink-0 flex flex-col bg-surface rounded-lg border border-border-subtle transition-all duration-200 ${collapsed ? 'w-8' : 'w-56 xl:w-64'}`}
-    >
-      <div className="flex items-center justify-between px-2 py-2 border-b border-border-subtle shrink-0">
-        {!collapsed && <span className="text-sm font-medium text-text truncate">模组详情</span>}
-        <button
-          onClick={() => setCollapsed((c) => !c)}
-          title={collapsed ? '展开详情' : '折叠详情'}
-          className="p-0.5 rounded text-text-faint hover:text-text hover:bg-surface-2 transition-colors shrink-0 ml-auto"
-        >
-          {collapsed ? <PanelRightOpen size={13} /> : <PanelRightClose size={13} />}
-        </button>
-      </div>
-      {!collapsed && <ModDetailPanel mod={mod} />}
-    </div>
-  )
-}
+const ACTIVE_LIST_ID = 'active-mods-droppable'
+const INACTIVE_LIST_ID = 'inactive-mods-droppable'
 
 export function MainModView() {
   const {
@@ -58,14 +59,16 @@ export function MainModView() {
     setInactiveFilter,
     activateMod,
     deactivateMod,
+    activateModsBatch,
+    deactivateModsBatch,
     reorderActiveMods,
     activateAll,
     deactivateAll,
     moveToTop,
     moveToBottom,
-    adventureMods,
-    selectedAdventureModUuid,
+    smartAutoSortActiveMods,
   } = useModStore()
+
   const {
     selectedActiveMod,
     selectedInactiveMod,
@@ -81,631 +84,630 @@ export function MainModView() {
     resetProgress,
     requestConfirm,
   } = useUIStore()
+
   const { settings, save: saveSettings } = useSettingsStore()
 
-  // refs for filter inputs (Ctrl+F focus)
+  const [focusedSide, setFocusedSide] = useState<'active' | 'inactive'>('active')
+  const [detailCollapsed, setDetailCollapsed] = useState(false)
+  const [draggingUuid, setDraggingUuid] = useState<string | null>(null)
+  const [scrollToActiveUuid, setScrollToActiveUuid] = useState<string | null>(null)
+  const [scrollToInactiveUuid, setScrollToInactiveUuid] = useState<string | null>(null)
+  const [visibleActiveMods, setVisibleActiveMods] = useState<ModData[]>(activeMods)
+  const [visibleInactiveMods, setVisibleInactiveMods] = useState<ModData[]>(inactiveMods)
+
   const activeFilterRef = useRef<HTMLInputElement>(null)
   const inactiveFilterRef = useRef<HTMLInputElement>(null)
-  // track which panel has logical focus
-  const focusedPanel = useRef<'active' | 'inactive'>('active')
-  const activeListRef = useRef<HTMLDivElement>(null)
-  const inactiveListRef = useRef<HTMLDivElement>(null)
-  const activeAnchorRef = useRef<string | null>(null)
-  const inactiveAnchorRef = useRef<string | null>(null)
-  const activeVisibleModsRef = useRef<ModData[]>([])
-  const inactiveVisibleModsRef = useRef<ModData[]>([])
-  const extenderWarningKeyRef = useRef('')
-  const activeModsByUuid = indexModsByUuid(activeMods)
-  const inactiveModsByUuid = indexModsByUuid(inactiveMods)
-  const selectedActiveModEntries = selectModsByUuid(activeMods, selectedActiveMods)
-  const selectedInactiveModEntries = selectModsByUuid(inactiveMods, selectedInactiveMods)
 
-  const selectedMod = findSelectedMod(
-    activeModsByUuid,
-    inactiveModsByUuid,
-    selectedActiveMod,
-    selectedInactiveMod,
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
   )
 
-  useEffect(() => {
-    const requiringExtender = activeMods.filter(
-      (mod) => mod.osirisModStatus === 'SCRIPTS' || mod.osirisModStatus === 'MODFIXER',
+  const activeByUuid = useMemo(() => indexModsByUuid(activeMods), [activeMods])
+  const inactiveByUuid = useMemo(() => indexModsByUuid(inactiveMods), [inactiveMods])
+
+  const inspectedMod = useMemo(() => {
+    if (focusedSide === 'active') {
+      return (
+        findSelectedMod(activeByUuid, selectedActiveMod) ??
+        findSelectedMod(inactiveByUuid, selectedInactiveMod)
+      )
+    }
+    return (
+      findSelectedMod(inactiveByUuid, selectedInactiveMod) ??
+      findSelectedMod(activeByUuid, selectedActiveMod)
     )
-    if (requiringExtender.length === 0) {
-      extenderWarningKeyRef.current = ''
-      return
-    }
-    if (!settings.gameExecutablePath && !settings.gameDataPath) return
+  }, [focusedSide, activeByUuid, inactiveByUuid, selectedActiveMod, selectedInactiveMod])
 
-    const warningKey = requiringExtender
-      .map((mod) => mod.uuid)
-      .sort()
-      .join('|')
-    if (extenderWarningKeyRef.current === warningKey) return
-
+  // 检测已激活模组是否依赖脚本扩展器并提示
+  useEffect(() => {
+    const needsSe = activeMods.some((m) => m.osirisModStatus === 'SCRIPTS')
+    if (!needsSe || (!settings.gameExecutablePath && !settings.gameDataPath)) return
     let cancelled = false
-    const check = async () => {
-      try {
-        const status = await getCachedScriptExtenderStatus({
-          gameExecutablePath: settings.gameExecutablePath,
-          gameDataPath: settings.gameDataPath || undefined,
-          load: () =>
-            settingsApi.checkScriptExtenderInstallation(
-              settings.gameExecutablePath,
-              settings.gameDataPath || undefined,
-            ),
-        })
-        if (cancelled || status.installed) return
-
-        const names = requiringExtender.map((mod) => mod.name)
-        const preview = names.slice(0, 5).join('、')
-        const suffix = names.length > 5 ? ` 等 ${names.length} 个模组` : ''
-        addAlert(
-          'warning',
-          `当前激活顺序中有模组依赖 Script Extender：${preview}${suffix}。未检测到 Script Extender，部分功能可能不可用。`,
-          12000,
-        )
-        extenderWarningKeyRef.current = warningKey
-      } catch {
-        // Ignore detection failures here to avoid noisy alerts during ordinary navigation.
-      }
-    }
-
-    void check()
+    getCachedScriptExtenderStatus(
+      settings.gameExecutablePath,
+      settings.gameDataPath || undefined,
+      settingsApi.checkScriptExtenderInstallation,
+    )
+      .then((status) => {
+        if (!cancelled && !status.installed) {
+          addAlert(
+            'warning',
+            '当前已激活依赖脚本扩展器 (Script Extender) 的模组，但游戏 bin 目录尚未检测到 DWrite.dll，可在设置中一键安装',
+            9000,
+          )
+        }
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
-  }, [activeMods, addAlert, settings.gameDataPath, settings.gameExecutablePath])
+  }, [activeMods, settings.gameExecutablePath, settings.gameDataPath, addAlert])
 
-  function handleActivate(uuid: string) {
-    activateMod(uuid)
-    setSelectedInactiveMods([])
-    setSelectedActiveMods([uuid], uuid)
-    focusedPanel.current = 'active'
-  }
-
-  function handleDeactivate(uuid: string) {
-    deactivateMod(uuid)
-    setSelectedActiveMods([])
-    setSelectedInactiveMods([uuid], uuid)
-    focusedPanel.current = 'inactive'
-  }
-
-  function handleBatchActivate(uuids: string[]) {
-    uuids.forEach(activateMod)
-    setSelectedInactiveMods([])
-    setSelectedActiveMods(uuids, uuids[uuids.length - 1] ?? null)
-    focusedPanel.current = 'active'
-  }
-
-  function handleBatchDeactivate(uuids: string[]) {
-    uuids.forEach(deactivateMod)
-    setSelectedActiveMods([])
-    setSelectedInactiveMods(uuids, uuids[uuids.length - 1] ?? null)
-    focusedPanel.current = 'inactive'
-  }
-
-  function resolveSelection(
-    uuid: string,
-    event: React.MouseEvent,
-    visibleMods: ModData[],
-    selectedUuids: string[],
-    anchorRef: React.MutableRefObject<string | null>,
-  ) {
-    if (event.shiftKey && anchorRef.current) {
-      const start = visibleMods.findIndex((mod) => mod.uuid === anchorRef.current)
-      const end = visibleMods.findIndex((mod) => mod.uuid === uuid)
-      if (start !== -1 && end !== -1) {
-        const [from, to] = start < end ? [start, end] : [end, start]
-        return visibleMods.slice(from, to + 1).map((mod) => mod.uuid)
-      }
-    }
-
-    if (event.ctrlKey || event.metaKey) {
-      const next = selectedUuids.includes(uuid)
-        ? selectedUuids.filter((id) => id !== uuid)
-        : [...selectedUuids, uuid]
-      anchorRef.current = uuid
-      return next
-    }
-
-    anchorRef.current = uuid
-    return [uuid]
-  }
-
-  function handleOpenFolder(_mod: ModData) {
-    if (settings.modsPath) modApi.openModFolder(settings.modsPath)
-  }
-
-  async function extractMod(mod: ModData) {
-    const extractErrorMessage = (value: unknown) => String(value ?? '')
-    try {
-      const outputDir = await open({
-        directory: true,
-        title: '选择解压目录',
-        defaultPath: settings.lastExtractOutputPath || undefined,
-      })
-      if (!outputDir || !settings.modsPath || !mod.fileName) return
-      await saveSettings({ lastExtractOutputPath: outputDir as string })
-      const pakPath = `${settings.modsPath}\\${mod.fileName}`
-      setProgress({
-        active: true,
-        title: '解压模组',
-        message: mod.name,
-        value: 0.3,
-        canCancel: false,
-      })
-      try {
-        await modApi.extractMod(pakPath, outputDir as string)
-      } catch (e) {
-        const message = extractErrorMessage(e)
-        if (!message.includes('不为空') && !message.includes('already exists')) {
-          throw e
-        }
-        const choice = await requestConfirm({
-          title: '解压目录不为空',
-          message: '继续会覆盖同名文件。是否继续？',
-          confirmText: '覆盖',
-          cancelText: '取消',
-        })
-        if (choice !== 'confirm') throw e
-        await modApi.extractMod(pakPath, outputDir as string, true)
-      }
-      resetProgress()
-      addAlert('success', `已解压：${mod.name}`)
-    } catch (e: any) {
-      resetProgress()
-      addAlert('error', `解压失败：${e}`)
-    }
-  }
-
-  async function extractMods(mods: ModData[]) {
-    const eligible = mods.filter((mod) => mod.fileName)
-    if (eligible.length === 0) {
-      addAlert('warning', '当前没有可解压的模组')
-      return
-    }
-
-    try {
-      const outputDir = await open({
-        directory: true,
-        title: '选择解压目录',
-        defaultPath: settings.lastExtractOutputPath || undefined,
-      })
-      if (!outputDir || !settings.modsPath) return
-      await saveSettings({ lastExtractOutputPath: outputDir as string })
-      setProgress({
-        active: true,
-        title: '批量解压模组',
-        message: `正在解压 ${eligible.length} 个模组...`,
-        value: 0.3,
-        canCancel: false,
-      })
-
-      let extracted = 0
-      for (const mod of eligible) {
-        const pakPath = `${settings.modsPath}\\${mod.fileName}`
-        try {
-          await modApi.extractMod(pakPath, outputDir as string, true)
-          extracted += 1
-        } catch (e) {
-          addAlert('error', `解压 ${mod.name} 失败：${e}`)
-        }
-      }
-      resetProgress()
-      addAlert('success', `已批量解压 ${extracted} 个模组`)
-    } catch (e: any) {
-      resetProgress()
-      addAlert('error', `批量解压失败：${e}`)
-    }
-  }
-
-  const focusPanel = useCallback(
-    (panel: 'active' | 'inactive') => {
-      focusedPanel.current = panel
-      if (panel === 'active') {
-        if (!selectedActiveMod && activeMods.length > 0) selectActiveMod(activeMods[0].uuid)
-        activeListRef.current?.focus()
+  // 响应 Ctrl+K 命令面板的快速跳转定位
+  useEffect(() => {
+    return subscribeAppEvent('mainModView:jumpToMod', ({ uuid, side }) => {
+      if (side === 'active') {
+        if (activeFilter) setActiveFilter('')
+        setFocusedSide('active')
+        selectActiveMod(uuid)
+        setScrollToActiveUuid(uuid)
       } else {
-        if (!selectedInactiveMod && inactiveMods.length > 0) selectInactiveMod(inactiveMods[0].uuid)
-        inactiveListRef.current?.focus()
+        if (inactiveFilter) setInactiveFilter('')
+        setFocusedSide('inactive')
+        selectInactiveMod(uuid)
+        setScrollToInactiveUuid(uuid)
       }
+      setDetailCollapsed(false)
+    })
+  }, [
+    activeFilter,
+    inactiveFilter,
+    setActiveFilter,
+    setInactiveFilter,
+    selectActiveMod,
+    selectInactiveMod,
+  ])
+
+  const handleSelectActive = useCallback(
+    (uuid: string, event: MouseEvent) => {
+      setFocusedSide('active')
+      if (event.shiftKey && selectedActiveMod) {
+        const list = visibleActiveMods.map((m) => m.uuid)
+        const a = list.indexOf(selectedActiveMod)
+        const b = list.indexOf(uuid)
+        if (a !== -1 && b !== -1) {
+          const [start, end] = a < b ? [a, b] : [b, a]
+          setSelectedActiveMods(list.slice(start, end + 1), uuid)
+          return
+        }
+      }
+      if (event.ctrlKey || event.metaKey) {
+        const exists = selectedActiveMods.includes(uuid)
+        const next = exists
+          ? selectedActiveMods.filter((id) => id !== uuid)
+          : [...selectedActiveMods, uuid]
+        setSelectedActiveMods(next, exists ? (next[0] ?? null) : uuid)
+        return
+      }
+      selectActiveMod(uuid)
+    },
+    [selectedActiveMod, selectedActiveMods, visibleActiveMods, setSelectedActiveMods, selectActiveMod],
+  )
+
+  const handleSelectInactive = useCallback(
+    (uuid: string, event: MouseEvent) => {
+      setFocusedSide('inactive')
+      if (event.shiftKey && selectedInactiveMod) {
+        const list = visibleInactiveMods.map((m) => m.uuid)
+        const a = list.indexOf(selectedInactiveMod)
+        const b = list.indexOf(uuid)
+        if (a !== -1 && b !== -1) {
+          const [start, end] = a < b ? [a, b] : [b, a]
+          setSelectedInactiveMods(list.slice(start, end + 1), uuid)
+          return
+        }
+      }
+      if (event.ctrlKey || event.metaKey) {
+        const exists = selectedInactiveMods.includes(uuid)
+        const next = exists
+          ? selectedInactiveMods.filter((id) => id !== uuid)
+          : [...selectedInactiveMods, uuid]
+        setSelectedInactiveMods(next, exists ? (next[0] ?? null) : uuid)
+        return
+      }
+      selectInactiveMod(uuid)
     },
     [
-      activeMods,
-      inactiveMods,
-      selectedActiveMod,
       selectedInactiveMod,
-      selectActiveMod,
+      selectedInactiveMods,
+      visibleInactiveMods,
+      setSelectedInactiveMods,
       selectInactiveMod,
     ],
   )
 
-  const toggleFocusedPanelFilter = useCallback(() => {
-    if (focusedPanel.current === 'active') {
-      if (document.activeElement !== activeFilterRef.current) {
-        activeFilterRef.current?.focus()
-      } else {
-        activeListRef.current?.focus()
-      }
-      return
-    }
+  const handleBatchActivate = useCallback(() => {
+    const targets =
+      selectedInactiveMods.length > 0
+        ? selectedInactiveMods
+        : selectedInactiveMod
+          ? [selectedInactiveMod]
+          : []
+    if (targets.length === 0) return
+    activateModsBatch(targets)
+    setSelectedInactiveMods([], null)
+    setSelectedActiveMods(targets, targets[0] ?? null)
+    if (settings.shiftListFocusOnSwap) setFocusedSide('active')
+  }, [
+    selectedInactiveMods,
+    selectedInactiveMod,
+    activateModsBatch,
+    setSelectedInactiveMods,
+    setSelectedActiveMods,
+    settings.shiftListFocusOnSwap,
+  ])
 
-    if (document.activeElement !== inactiveFilterRef.current) {
-      inactiveFilterRef.current?.focus()
-    } else {
-      inactiveListRef.current?.focus()
-    }
-  }, [])
+  const handleBatchDeactivate = useCallback(() => {
+    const targets =
+      selectedActiveMods.length > 0
+        ? selectedActiveMods
+        : selectedActiveMod
+          ? [selectedActiveMod]
+          : []
+    if (targets.length === 0) return
+    deactivateModsBatch(targets)
+    setSelectedActiveMods([], null)
+    setSelectedInactiveMods(targets, targets[0] ?? null)
+    if (settings.shiftListFocusOnSwap) setFocusedSide('inactive')
+  }, [
+    selectedActiveMods,
+    selectedActiveMod,
+    deactivateModsBatch,
+    setSelectedActiveMods,
+    setSelectedInactiveMods,
+    settings.shiftListFocusOnSwap,
+  ])
 
-  const performMainAction = useCallback(
-    (action: string) => {
-      switch (action) {
-        case 'swapSelected':
-          if (selectedInactiveMods.length > 0) handleBatchActivate(selectedInactiveMods)
-          else if (selectedActiveMods.length > 0) handleBatchDeactivate(selectedActiveMods)
-          break
-        case 'focusActive':
-          focusPanel('active')
-          break
-        case 'focusInactive':
-          focusPanel('inactive')
-          break
-        case 'toggleFocus':
-          focusPanel(focusedPanel.current === 'active' ? 'inactive' : 'active')
-          break
-        case 'moveToTop':
-          if (selectedActiveMod) moveToTop(selectedActiveMod)
-          break
-        case 'moveToBottom':
-          if (selectedActiveMod) moveToBottom(selectedActiveMod)
-          break
-        case 'focusSearch':
-          toggleFocusedPanelFilter()
-          break
-        case 'deleteSelected': {
-          const selectedMods =
-            selectedActiveMods.length > 0 ? selectedActiveModEntries : selectedInactiveModEntries
-          if (selectedMods.some((mod) => mod.isEditorMod)) {
-            addAlert('warning', 'Editor 模组无法通过 Mod Manager 删除', 8000)
+  const handleBulkExtract = useCallback(
+    async (uuids: string[]) => {
+      if (!settings.modsPath || uuids.length === 0) return
+      const candidates = [
+        ...selectModsByUuid(activeByUuid, uuids),
+        ...selectModsByUuid(inactiveByUuid, uuids),
+      ].filter((m) => m.fileName && !m.isEditorMod)
+      if (candidates.length === 0) return
+
+      const chosen = await open({
+        directory: true,
+        multiple: false,
+        title: `选择 ${candidates.length} 个模组的批量解包目录`,
+        defaultPath: settings.lastExtractOutputPath || settings.modsPath,
+      })
+      if (!chosen || typeof chosen !== 'string') return
+      await saveSettings({ lastExtractOutputPath: chosen })
+
+      let cancelled = false
+      const sep = settings.modsPath.includes('/') && !settings.modsPath.includes('\\') ? '/' : '\\'
+      setProgress({
+        active: true,
+        title: '批量解包 .pak 模组',
+        message: `准备解包 ${candidates.length} 个文件...`,
+        value: 0,
+        canCancel: true,
+        onCancel: () => {
+          cancelled = true
+        },
+      })
+
+      let done = 0
+      try {
+        for (const mod of candidates) {
+          if (cancelled) {
+            addAlert('info', `已取消剩余解包任务（已完成 ${done}/${candidates.length}）`)
+            break
           }
-          const deletableMods = selectedMods
-            .filter((mod) => !mod.isEditorMod && settings.modsPath && mod.fileName)
-            .map((mod) => ({
-              uuid: mod.uuid,
-              name: mod.name,
-              filePath: `${settings.modsPath}\\${mod.fileName}`,
-            }))
-          if (deletableMods.length > 0) {
-            openDeleteConfirm(deletableMods)
-          }
-          break
+          const pakPath =
+            mod.filePath || `${settings.modsPath.replace(/[\\/]+$/, '')}${sep}${mod.fileName}`
+          setProgress({
+            message: `正在解包 (${done + 1}/${candidates.length}): ${mod.fileName}`,
+            value: done / candidates.length,
+          })
+          await modApi.extractMod(pakPath, `${chosen}${sep}${mod.folder || mod.name}`, true)
+          done += 1
         }
-        case 'extractSelected': {
-          const selectedMods =
-            selectedActiveMods.length > 0 ? selectedActiveModEntries : selectedInactiveModEntries
-          if (selectedMods.length > 1) {
-            void extractMods(selectedMods)
-          } else {
-            const mod = selectedActiveMod
-              ? (activeModsByUuid.get(selectedActiveMod) ?? null)
-              : selectedInactiveMod
-                ? (inactiveModsByUuid.get(selectedInactiveMod) ?? null)
-                : null
-            if (mod) {
-              void extractMod(mod)
-            } else {
-              addAlert('warning', '请先选择一个模组')
-            }
-          }
-          break
+        if (!cancelled) {
+          addAlert('success', `已成功批量解包 ${done} 个模组到 ${chosen}`)
         }
-        case 'extractAdventure': {
-          const adventureMod = selectedAdventureModUuid
-            ? adventureMods.find((m) => m.uuid === selectedAdventureModUuid)
-            : adventureMods[0]
-          if (adventureMod) {
-            void extractMod(adventureMod)
-          } else {
-            addAlert('warning', '当前没有可解压的战役模组')
-          }
-          break
-        }
+      } catch (err) {
+        addAlert('error', `批量解包中断：${err instanceof Error ? err.message : String(err)}`)
+      } finally {
+        resetProgress()
       }
     },
     [
-      selectedActiveMod,
-      selectedInactiveMod,
-      selectedActiveMods,
-      selectedInactiveMods,
-      selectedActiveModEntries,
-      selectedInactiveModEntries,
-      activeModsByUuid,
-      inactiveModsByUuid,
       settings.modsPath,
-      selectedAdventureModUuid,
-      adventureMods,
-      moveToTop,
-      moveToBottom,
-      openDeleteConfirm,
-      focusPanel,
-      toggleFocusedPanelFilter,
-      addAlert,
+      settings.lastExtractOutputPath,
+      activeByUuid,
+      inactiveByUuid,
+      saveSettings,
       setProgress,
       resetProgress,
-      extractMods,
-      requestConfirm,
+      addAlert,
     ],
   )
 
-  const handleKeyDown = useCallback(
-    (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement
-      const inInput = target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement
+  const handleOpenModFolder = useCallback(
+    (mod: ModData) => {
+      const sep = settings.modsPath.includes('/') && !settings.modsPath.includes('\\') ? '/' : '\\'
+      const path =
+        mod.filePath ||
+        (settings.modsPath && mod.fileName
+          ? `${settings.modsPath.replace(/[\\/]+$/, '')}${sep}${mod.fileName}`
+          : '')
+      if (path) {
+        void settingsApi.revealFile(path).catch(() => addAlert('warning', '定位文件失败'))
+      }
+    },
+    [settings.modsPath, addAlert],
+  )
+
+  const actionRef = useRef<(action: string) => void>(() => {})
+  actionRef.current = (action: string) => {
+    if (action === 'selectAllActive') {
+      const ids = visibleActiveMods.map((m) => m.uuid)
+      setSelectedActiveMods(ids, ids[0] ?? null)
+      setFocusedSide('active')
+    } else if (action === 'selectAllInactive') {
+      const ids = visibleInactiveMods.map((m) => m.uuid)
+      setSelectedInactiveMods(ids, ids[0] ?? null)
+      setFocusedSide('inactive')
+    } else if (action === 'activateSelected') {
+      handleBatchActivate()
+    } else if (action === 'deactivateSelected') {
+      handleBatchDeactivate()
+    } else if (action === 'deleteSelectedMods') {
+      const uuids = focusedSide === 'active' ? selectedActiveMods : selectedInactiveMods
+      const map = focusedSide === 'active' ? activeByUuid : inactiveByUuid
+      const sep = settings.modsPath.includes('/') && !settings.modsPath.includes('\\') ? '/' : '\\'
+      const targets = selectModsByUuid(map, uuids)
+        .filter((m) => m.fileName && !m.isEditorMod)
+        .map((m) => ({
+          uuid: m.uuid,
+          name: m.name,
+          filePath:
+            m.filePath || `${settings.modsPath.replace(/[\\/]+$/, '')}${sep}${m.fileName}`,
+        }))
+      if (targets.length > 0) openDeleteConfirm(targets)
+    }
+  }
+
+  useEffect(() => {
+    return subscribeAppEvent('mainModView:action', (detail) => {
+      if (detail) actionRef.current(detail)
+    })
+  }, [])
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return
 
       if (matchesKeybinding(e, settings, 'focusSearch')) {
         e.preventDefault()
-        performMainAction('focusSearch')
+        ;(focusedSide === 'active' ? activeFilterRef : inactiveFilterRef).current?.focus()
         return
       }
-
-      if (inInput) return
-
       if (matchesKeybinding(e, settings, 'swapSelected')) {
         e.preventDefault()
-        performMainAction('swapSelected')
+        if (focusedSide === 'active') handleBatchDeactivate()
+        else handleBatchActivate()
         return
       }
-
       if (matchesKeybinding(e, settings, 'deleteSelected')) {
         e.preventDefault()
-        performMainAction('deleteSelected')
+        handleBatchDeactivate()
         return
       }
-
-      if (matchesKeybinding(e, settings, 'focusActive')) {
+      if (matchesKeybinding(e, settings, 'moveToTop') && selectedActiveMod) {
         e.preventDefault()
-        focusPanel('active')
+        moveToTop(selectedActiveMod)
         return
       }
-      if (matchesKeybinding(e, settings, 'focusInactive')) {
+      if (matchesKeybinding(e, settings, 'moveToBottom') && selectedActiveMod) {
         e.preventDefault()
-        focusPanel('inactive')
+        moveToBottom(selectedActiveMod)
         return
       }
-
-      if (matchesKeybinding(e, settings, 'toggleFocus')) {
-        e.preventDefault()
-        performMainAction('toggleFocus')
-        return
-      }
-
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
         e.preventDefault()
-        if (focusedPanel.current === 'active') {
-          const visible = activeVisibleModsRef.current
-          const uuids = visible.map((mod) => mod.uuid)
-          if (uuids.length > 0) {
-            activeAnchorRef.current = uuids[0]
-            setSelectedActiveMods(uuids, uuids[0])
-          }
+        if (focusedSide === 'active') {
+          const ids = visibleActiveMods.map((m) => m.uuid)
+          setSelectedActiveMods(ids, ids[0] ?? null)
         } else {
-          const visible = inactiveVisibleModsRef.current
-          const uuids = visible.map((mod) => mod.uuid)
-          if (uuids.length > 0) {
-            inactiveAnchorRef.current = uuids[0]
-            setSelectedInactiveMods(uuids, uuids[0])
-          }
+          const ids = visibleInactiveMods.map((m) => m.uuid)
+          setSelectedInactiveMods(ids, ids[0] ?? null)
         }
         return
       }
-
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'd') {
-        e.preventDefault()
-        if (focusedPanel.current === 'active') {
-          activeAnchorRef.current = null
-          setSelectedActiveMods([], null)
-        } else {
-          inactiveAnchorRef.current = null
-          setSelectedInactiveMods([], null)
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        const delta = e.key === 'ArrowDown' ? 1 : -1
+        if (focusedSide === 'active' && visibleActiveMods.length > 0) {
+          e.preventDefault()
+          const next = findAdjacentVisibleUuid(visibleActiveMods, selectedActiveMod, delta)
+          if (next) selectActiveMod(next)
+        } else if (focusedSide === 'inactive' && visibleInactiveMods.length > 0) {
+          e.preventDefault()
+          const next = findAdjacentVisibleUuid(visibleInactiveMods, selectedInactiveMod, delta)
+          if (next) selectInactiveMod(next)
         }
-        return
       }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [
+    settings,
+    focusedSide,
+    selectedActiveMod,
+    selectedInactiveMod,
+    visibleActiveMods,
+    visibleInactiveMods,
+    handleBatchActivate,
+    handleBatchDeactivate,
+    moveToTop,
+    moveToBottom,
+    setSelectedActiveMods,
+    setSelectedInactiveMods,
+    selectActiveMod,
+    selectInactiveMod,
+  ])
 
-      // ↑ ↓ — 在列表内导航
-      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-        e.preventDefault()
-        const dir = e.key === 'ArrowDown' ? 1 : -1
-        if (focusedPanel.current === 'active' && selectedActiveMod) {
-          const nextUuid = findAdjacentVisibleUuid(
-            activeVisibleModsRef.current,
-            activeMods,
-            selectedActiveMod,
-            dir,
-          )
-          if (nextUuid) selectActiveMod(nextUuid)
-        } else if (focusedPanel.current === 'inactive' && selectedInactiveMod) {
-          const nextUuid = findAdjacentVisibleUuid(
-            inactiveVisibleModsRef.current,
-            inactiveMods,
-            selectedInactiveMod,
-            dir,
-          )
-          if (nextUuid) selectInactiveMod(nextUuid)
-        }
-        return
-      }
+  function handleDragStart(event: DragStartEvent) {
+    setDraggingUuid(String(event.active.id))
+  }
 
-      if (matchesKeybinding(e, settings, 'moveToTop')) {
-        e.preventDefault()
-        performMainAction('moveToTop')
-        return
-      }
+  function handleDragEnd(event: DragEndEvent) {
+    setDraggingUuid(null)
+    const { active, over } = event
+    if (!over) return
+    const activeId = String(active.id)
+    const overId = String(over.id)
+    if (activeId === overId) return
 
-      if (matchesKeybinding(e, settings, 'moveToBottom')) {
-        e.preventDefault()
-        performMainAction('moveToBottom')
-        return
-      }
-    },
-    [
-      selectedActiveMod,
-      selectedInactiveMod,
-      activeMods,
-      inactiveMods,
-      settings,
-      performMainAction,
-      focusPanel,
-      setSelectedActiveMods,
-      setSelectedInactiveMods,
-    ],
-  )
+    const isFromActive = activeByUuid.has(activeId)
+    const isOverInactive = overId === INACTIVE_LIST_ID || inactiveByUuid.has(overId)
+    const isOverActive = overId === ACTIVE_LIST_ID || activeByUuid.has(overId)
 
-  useEffect(() => {
-    window.addEventListener('keydown', handleKeyDown)
-    return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [handleKeyDown])
-
-  useEffect(() => {
-    function onAction(event: Event) {
-      const action = (event as CustomEvent<string>).detail
-      performMainAction(action)
+    if (isFromActive && isOverInactive) {
+      const batch =
+        selectedActiveMods.includes(activeId) && selectedActiveMods.length > 1
+          ? selectedActiveMods
+          : [activeId]
+      deactivateModsBatch(batch)
+      return
     }
 
-    document.addEventListener('mainModView:action', onAction)
-    return () => document.removeEventListener('mainModView:action', onAction)
-  }, [performMainAction])
+    if (!isFromActive && isOverActive) {
+      const batch =
+        selectedInactiveMods.includes(activeId) && selectedInactiveMods.length > 1
+          ? selectedInactiveMods
+          : [activeId]
+      activateModsBatch(batch)
+      return
+    }
+
+    if (isFromActive && activeByUuid.has(overId)) {
+      const oldIdx = activeMods.findIndex((m) => m.uuid === activeId)
+      const newIdx = activeMods.findIndex((m) => m.uuid === overId)
+      if (oldIdx !== -1 && newIdx !== -1) {
+        reorderActiveMods(arrayMove(activeMods, oldIdx, newIdx))
+      }
+    }
+  }
+
+  const draggingMod = draggingUuid
+    ? (activeByUuid.get(draggingUuid) ?? inactiveByUuid.get(draggingUuid) ?? null)
+    : null
+  const draggingBatchCount =
+    draggingUuid && selectedActiveMods.includes(draggingUuid) && selectedActiveMods.length > 1
+      ? selectedActiveMods.length
+      : 1
+
+  const shuttleControls = (
+    <div className="flex flex-col items-center justify-center gap-1.5 px-1 py-1 shrink-0">
+      <Button
+        size="icon"
+        variant="outline"
+        title="全部激活"
+        disabled={inactiveMods.length === 0}
+        onClick={() => {
+          void requestConfirm({
+            title: '确认全部激活',
+            message: `确定要将右侧全部 ${inactiveMods.length} 个未激活模组移入已激活模组顺序吗？`,
+            confirmText: '全部激活',
+          }).then((c) => c === 'confirm' && activateAll())
+        }}
+      >
+        <ChevronsLeft className="size-3.5" />
+      </Button>
+      <Button
+        size="icon"
+        variant="secondary"
+        title="激活选中模组 (←)"
+        disabled={selectedInactiveMods.length === 0 && !selectedInactiveMod}
+        onClick={handleBatchActivate}
+      >
+        <ChevronLeft className="size-4" />
+      </Button>
+      <Button
+        size="icon"
+        variant="primary"
+        title="智能一键排序 (551 社区规则 + 拓扑依赖)"
+        disabled={activeMods.length <= 1}
+        onClick={() => {
+          const res = smartAutoSortActiveMods()
+          addAlert(
+            res.movedCount > 0 ? 'success' : 'info',
+            res.movedCount > 0
+              ? `智能一键排序完成：已优化 ${res.movedCount} 个模组位置`
+              : '当前激活顺序已处于最佳状态',
+          )
+        }}
+      >
+        <Sparkles className="size-3.5" />
+      </Button>
+      <Button
+        size="icon"
+        variant="secondary"
+        title="停用选中模组 (→)"
+        disabled={selectedActiveMods.length === 0 && !selectedActiveMod}
+        onClick={handleBatchDeactivate}
+      >
+        <ChevronRight className="size-4" />
+      </Button>
+      <Button
+        size="icon"
+        variant="outline"
+        title="全部停用"
+        disabled={activeMods.length === 0}
+        onClick={() => {
+          void requestConfirm({
+            title: '确认全部停用',
+            message: `确定要清空当前全部 ${activeMods.length} 个已激活模组吗？（系统会自动创建内存顺序恢复点）`,
+            confirmText: '全部停用',
+            danger: true,
+          }).then((c) => {
+            if (c === 'confirm') {
+              useModStore.getState().captureOrderSnapshot('执行全部停用前')
+              deactivateAll()
+            }
+          })
+        }}
+      >
+        <ChevronsRight className="size-3.5" />
+      </Button>
+    </div>
+  )
+
+  const dualPaneWorkspace = (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={closestCenter}
+      onDragStart={handleDragStart}
+      onDragEnd={handleDragEnd}
+    >
+      <ResizablePanelGroup orientation="horizontal" className="h-full min-h-0">
+        {/* 左栏：已激活模组 */}
+        <ResizablePanel defaultSize="50%" minSize="28%">
+          <ModList
+            listId={ACTIVE_LIST_ID}
+            title="已激活模组"
+            mods={activeMods}
+            selectedUuid={selectedActiveMod}
+            selectedUuids={selectedActiveMods}
+            activeDraggingUuid={draggingUuid}
+            scrollToUuid={scrollToActiveUuid}
+            filter={activeFilter}
+            sortable
+            showOverrides
+            disableInternalDnd
+            filterInputRef={activeFilterRef}
+            onFilterChange={setActiveFilter}
+            onVisibleModsChange={setVisibleActiveMods}
+            onSelect={handleSelectActive}
+            onActivate={deactivateMod}
+            onReorder={reorderActiveMods}
+            onBulkExtract={handleBulkExtract}
+            onOpenFolder={handleOpenModFolder}
+          />
+        </ResizablePanel>
+
+        <ResizableHandle className="w-11 cursor-col-resize">
+          {shuttleControls}
+        </ResizableHandle>
+
+        {/* 右栏：未激活模组 */}
+        <ResizablePanel defaultSize="50%" minSize="28%">
+          <ModList
+            listId={INACTIVE_LIST_ID}
+            title="未激活模组"
+            mods={inactiveMods}
+            selectedUuid={selectedInactiveMod}
+            selectedUuids={selectedInactiveMods}
+            activeDraggingUuid={draggingUuid}
+            scrollToUuid={scrollToInactiveUuid}
+            filter={inactiveFilter}
+            filterInputRef={inactiveFilterRef}
+            onFilterChange={setInactiveFilter}
+            onVisibleModsChange={setVisibleInactiveMods}
+            onSelect={handleSelectInactive}
+            onActivate={activateMod}
+            onBulkExtract={handleBulkExtract}
+            onOpenFolder={handleOpenModFolder}
+          />
+        </ResizablePanel>
+      </ResizablePanelGroup>
+
+      <DragOverlay>
+        {draggingMod && (
+          <div className="flex items-center gap-2 rounded-lg border border-primary/50 bg-card/95 px-3 py-1.5 text-xs font-semibold text-foreground shadow-2xl backdrop-blur-md">
+            <GripVertical className="size-3.5 text-primary" />
+            <span className="max-w-xs truncate">{draggingMod.name}</span>
+            {draggingBatchCount > 1 && <Badge variant="primary">共 {draggingBatchCount} 项</Badge>}
+          </div>
+        )}
+      </DragOverlay>
+    </DndContext>
+  )
 
   return (
-    <div className="flex h-full gap-2 p-2 min-w-0">
-      {/* 已激活模组列表 */}
-      <div
-        ref={activeListRef}
-        className="flex-1 min-w-0 outline-none"
-        tabIndex={-1}
-        onFocus={() => {
-          focusedPanel.current = 'active'
-        }}
-        onClick={() => {
-          focusedPanel.current = 'active'
-        }}
-      >
-        <ModList
-          title="已激活模组"
-          mods={activeMods}
-          selectedUuid={selectedActiveMod}
-          selectedUuids={selectedActiveMods}
-          filter={activeFilter}
-          sortable
-          showOverrides
-          filterInputRef={activeFilterRef}
-          onFilterChange={setActiveFilter}
-          onVisibleModsChange={(mods) => {
-            activeVisibleModsRef.current = mods
-          }}
-          onSelect={(uuid, event, visibleMods) => {
-            const next = resolveSelection(
-              uuid,
-              event,
-              visibleMods,
-              selectedActiveMods,
-              activeAnchorRef,
-            )
-            setSelectedActiveMods(next, uuid)
-            focusedPanel.current = 'active'
-          }}
-          onActivate={handleDeactivate}
-          onReorder={reorderActiveMods}
-          onOpenFolder={handleOpenFolder}
-          onBulkExtract={(mods) => void extractMods(mods)}
-        />
-      </div>
+    <div className="flex h-full min-h-0 flex-col gap-1.5 p-2.5 bg-background">
+      {detailCollapsed ? (
+        <>
+          <div className="flex-1 min-h-0">{dualPaneWorkspace}</div>
+          <div className="flex items-center justify-between rounded-lg border border-border/75 bg-card/85 px-3 py-1 shrink-0">
+            <span className="text-[11px] font-semibold text-muted-foreground">
+              模组详情与依赖检视器
+              {inspectedMod ? ` · ${inspectedMod.name}` : ''}
+            </span>
+            <Button
+              variant="ghost"
+              size="xs"
+              onClick={() => setDetailCollapsed(false)}
+            >
+              <ChevronUp className="size-3" /> 展开详情面板
+            </Button>
+          </div>
+        </>
+      ) : (
+        <ResizablePanelGroup orientation="vertical" className="flex-1 min-h-0">
+          <ResizablePanel defaultSize="72%" minSize="42%">
+            {dualPaneWorkspace}
+          </ResizablePanel>
 
-      {/* 中间操作按钮 */}
-      <div className="flex flex-col items-center justify-center gap-1.5 py-4 shrink-0">
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={inactiveMods.length === 0}
-          onClick={activateAll}
-          title="全部激活"
-        >
-          <ChevronsLeft size={15} />
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={selectedInactiveMods.length === 0}
-          onClick={() =>
-            selectedInactiveMods.length > 0 && handleBatchActivate(selectedInactiveMods)
-          }
-          title="激活选中模组 (Enter)"
-        >
-          <ChevronLeft size={15} />
-        </Button>
-        <div className="w-4 border-t border-border my-0.5" />
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={selectedActiveMods.length === 0}
-          onClick={() => selectedActiveMods.length > 0 && handleBatchDeactivate(selectedActiveMods)}
-          title="停用选中模组 (Delete)"
-        >
-          <ChevronRight size={15} />
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={activeMods.length === 0}
-          onClick={deactivateAll}
-          title="全部停用"
-        >
-          <ChevronsRight size={15} />
-        </Button>
-      </div>
+          <ResizableHandle orientation="vertical" withHandle />
 
-      {/* 未激活模组列表 */}
-      <div
-        ref={inactiveListRef}
-        className="flex-1 min-w-0 outline-none"
-        tabIndex={-1}
-        onFocus={() => {
-          focusedPanel.current = 'inactive'
-        }}
-        onClick={() => {
-          focusedPanel.current = 'inactive'
-        }}
-      >
-        <ModList
-          title="未激活模组"
-          mods={inactiveMods}
-          selectedUuid={selectedInactiveMod}
-          selectedUuids={selectedInactiveMods}
-          filter={inactiveFilter}
-          filterInputRef={inactiveFilterRef}
-          onFilterChange={setInactiveFilter}
-          onVisibleModsChange={(mods) => {
-            inactiveVisibleModsRef.current = mods
-          }}
-          onSelect={(uuid, event, visibleMods) => {
-            const next = resolveSelection(
-              uuid,
-              event,
-              visibleMods,
-              selectedInactiveMods,
-              inactiveAnchorRef,
-            )
-            setSelectedInactiveMods(next, uuid)
-            focusedPanel.current = 'inactive'
-          }}
-          onActivate={handleActivate}
-          onOpenFolder={handleOpenFolder}
-          onBulkExtract={(mods) => void extractMods(mods)}
-        />
-      </div>
-
-      {/* 详情面板：可折叠 */}
-      <DetailPanel mod={selectedMod} />
+          <ResizablePanel defaultSize="28%" minSize="18%">
+            <div className="flex h-full min-h-0 flex-col">
+              <div className="flex items-center justify-between px-1 pb-1 shrink-0">
+                <span className="text-[11px] font-semibold text-muted-foreground">
+                  模组详情与依赖检视器
+                  {inspectedMod ? ` · ${inspectedMod.name}` : ''}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() => setDetailCollapsed(true)}
+                >
+                  <ChevronDown className="size-3" /> 收起详情面板
+                </Button>
+              </div>
+              <div className="flex-1 min-h-0">
+                <ModDetailPanel mod={inspectedMod} />
+              </div>
+            </div>
+          </ResizablePanel>
+        </ResizablePanelGroup>
+      )}
     </div>
   )
 }

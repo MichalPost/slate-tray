@@ -1,42 +1,58 @@
+import { memo, type MouseEvent } from 'react'
 import { useSortable } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { ModItem } from './ModItem'
-import type { ModData } from '../../types'
+import type { ModData, ModUserMetadata } from '../../types'
 
-interface Props {
+interface SortableModItemProps {
   mod: ModData
   index: number
   isSelected: boolean
   isMultiSelected?: boolean
   showFileName?: boolean
-  onSelect: (uuid: string, e: React.MouseEvent) => void
+  userMeta?: ModUserMetadata
+  onSelect: (uuid: string, event: MouseEvent) => void
   onActivate: (uuid: string) => void
-  onOpenContextMenu?: (uuid: string, e: React.MouseEvent) => void
+  onOpenContextMenu?: (uuid: string, event: MouseEvent) => void
 }
 
-export function SortableModItem({
+function SortableModItemComponent({
   mod,
   index,
   isSelected,
   isMultiSelected,
   showFileName,
+  userMeta,
   onSelect,
   onActivate,
   onOpenContextMenu,
-}: Props) {
+}: SortableModItemProps) {
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
     id: mod.uuid,
   })
+
+  const transformStr = transform ? CSS.Transform.toString(transform) : undefined
+
   return (
-    <div ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}>
+    <div
+      ref={setNodeRef}
+      style={
+        transformStr || transition
+          ? { transform: transformStr, transition }
+          : undefined
+      }
+    >
       <ModItem
         mod={mod}
         index={index}
+        sortable
         isSelected={isSelected}
         isMultiSelected={isMultiSelected}
         isDragging={isDragging}
         showFileName={showFileName}
-        dragHandleProps={{ ...attributes, ...listeners }}
+        userMeta={userMeta}
+        dragAttributes={attributes}
+        dragListeners={listeners}
         onSelect={onSelect}
         onActivate={onActivate}
         onOpenContextMenu={onOpenContextMenu}
@@ -44,3 +60,5 @@ export function SortableModItem({
     </div>
   )
 }
+
+export const SortableModItem = memo(SortableModItemComponent)

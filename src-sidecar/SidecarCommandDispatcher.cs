@@ -35,12 +35,15 @@ public static class SidecarCommandDispatcher
         {
             "build_project_pak"  => BuildProjectPakCommand.Execute(request.Args),
             "load_mods"          => LoadModsCommand.Execute(request.Args),
+            "scan_pak_conflicts" => ScanPakConflictsCommand.Execute(request.Args),
             "validate_pak"       => ValidatePakCommand.Execute(request.Args),
             "parse_mod_settings" => ParseModSettingsCommand.Execute(request.Args),
             "write_mod_settings" => WriteModSettingsCommand.Execute(request.Args),
             "extract_pak"        => ExtractPakCommand.Execute(request.Args),
             "parse_save_order"   => ParseSaveOrderCommand.Execute(request.Args),
             "rename_save"        => RenameSaveCommand.Execute(request.Args),
+            "inspect_archive"    => ArchiveCommands.Inspect(request.Args),
+            "extract_archive"    => ArchiveCommands.Extract(request.Args),
             _                    => throw new NotSupportedException($"未知命令: {request.Command}")
         };
     }

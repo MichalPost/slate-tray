@@ -1,11 +1,15 @@
 import { lazy, Suspense, useEffect, useState } from 'react'
+import { listen } from '@tauri-apps/api/event'
+import { getCurrent as getCurrentDeepLinks } from '@tauri-apps/plugin-deep-link'
+import { register, unregisterAll } from '@tauri-apps/plugin-global-shortcut'
+import { AppDialog } from '@/components/ui/dialog'
+import { Toaster } from '@/components/ui/sonner'
 import { Toolbar } from './components/layout/Toolbar'
 import { MainModView } from './components/layout/MainModView'
-import { AlertBar } from './components/common/AlertBar'
 import { LoadingOverlay } from './components/common/LoadingOverlay'
-import { Modal } from './components/common/Modal'
 import { ProgressModal } from './components/common/ProgressModal'
 import { ConfirmModal } from './components/common/ConfirmModal'
+import { WindowDropzoneOverlay } from './components/common/WindowDropzoneOverlay'
 import { StatusBar } from './components/layout/StatusBar'
 import { ThemeProvider } from './components/common/ThemeProvider'
 import { useUIStore } from './stores/uiStore'
@@ -13,11 +17,24 @@ import { useSettingsStore } from './stores/settingsStore'
 import { useModStore } from './stores/modStore'
 import { modApi, profileApi, settingsApi } from './api/tauri-api'
 import { matchesKeybinding } from './config/keybindings'
-import type { AppSettings, DetectedPaths, DiagnosticsReport } from './types'
+import { emitAppEvent } from './lib/appEvents'
+import type {
+  AppSettings,
+  DetectedPaths,
+  DiagnosticsReport,
+  ModsFsChangedPayload,
+} from './types'
 import { pickPreferredProfile, syncProfileModSettings } from './lib/modSettingsOrder'
 import { buildStartupHealthReport, type StartupHealthReport } from './lib/startupHealth'
 
 const LIGHT_DARK_THEME_ORDER = ['light', 'dark'] as const
+
+const CommandPalette = lazy(() =>
+  import('./components/common/CommandPalette').then((m) => ({ default: m.CommandPalette })),
+)
+const ShareReportModal = lazy(() =>
+  import('./components/common/ShareReportModal').then((m) => ({ default: m.ShareReportModal })),
+)
 const SettingsView = lazy(() =>
   import('./components/settings/SettingsView').then((module) => ({ default: module.SettingsView })),
 )
@@ -72,6 +89,8 @@ export default function App() {
     openSettings,
     toggleAbout,
     openKeybindings,
+    toggleCommandPalette,
+    openShareReport,
     setLoading,
     openMissingMods: openMissing,
     addAlert,
@@ -83,7 +102,7 @@ export default function App() {
   const [startupApplying, setStartupApplying] = useState(false)
   const [startupRepairing, setStartupRepairing] = useState(false)
 
-  // 初始化：加载设置，然后自动加载模组
+  // 初始化：加载设置、自动健康预检、加载模组并挂载深链冷启动检测
   useEffect(() => {
     let cancelled = false
 
@@ -92,6 +111,20 @@ export default function App() {
       if (cancelled) return
 
       const { settings } = useSettingsStore.getState()
+      if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+        void settingsApi.setTrayMinimizePreference(settings.minimizeToTray ?? true).catch(() => {})
+        if (settings.globalLaunchShortcut?.trim()) {
+          void unregisterAll()
+            .then(() =>
+              register(settings.globalLaunchShortcut!, (ev) => {
+                if (ev.state === 'Pressed') {
+                  emitAppEvent('toolbar:launchGame')
+                }
+              }),
+            )
+            .catch(() => {})
+        }
+      }
       const startupHealthPromise = assessStartupHealth(settings)
       const canAttemptLoadMods = Boolean(settings.modsPath.trim())
 
@@ -147,9 +180,21 @@ export default function App() {
         if (skippedCount > 0) {
           addAlert(
             'warning',
-            `启动加载完成，但有 ${skippedCount} 个 .pak 文件未能解析，可在状态栏查看详情`,
+            `启动加载完成，但有 ${skippedCount} 个 .pak 文件未能解析，可在状态栏查看跳过模组详情`,
             9000,
           )
+        }
+
+        // 处理通过点击 nxm:// 冷启动管理器的场景
+        if (typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window) {
+          void getCurrentDeepLinks()
+            .then((urls) => {
+              const nxm = urls?.find((u) => u.toLowerCase().startsWith('nxm://'))
+              if (nxm && !cancelled) {
+                emitAppEvent('toolbar:downloadNxmUrl', { url: nxm })
+              }
+            })
+            .catch(() => {})
         }
       } catch (e) {
         if (!cancelled) {
@@ -161,7 +206,7 @@ export default function App() {
       }
     }
 
-    initialize()
+    void initialize()
     return () => {
       cancelled = true
     }
@@ -176,6 +221,53 @@ export default function App() {
     setProfile,
   ])
 
+  // 实时监听 nxm:// 热唤醒深链 + Mods 目录 notify 磁盘文件增删事件
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+
+    let unlistenNxm: (() => void) | undefined
+    let unlistenFs: (() => void) | undefined
+
+    void listen<string>('nxm:deep-link', (ev) => {
+      if (ev.payload?.toLowerCase().startsWith('nxm://')) {
+        emitAppEvent('toolbar:downloadNxmUrl', { url: ev.payload })
+      }
+    }).then((fn) => {
+      unlistenNxm = fn
+    })
+
+    void listen<ModsFsChangedPayload>('mods:fs-changed', (ev) => {
+      const curSettings = useSettingsStore.getState().settings
+      if (curSettings.autoWatchModsDirectory === false || !curSettings.modsPath) return
+      if (useUIStore.getState().isLoading || useUIStore.getState().progress.active) return
+      void useModStore
+        .getState()
+        .loadMods(curSettings.modsPath, curSettings.gameDataPath)
+        .then(() => {
+          const sample = ev.payload.changedFiles.slice(0, 2).join('、')
+          addAlert('info', `检测到 Mods 目录外部变更 (${sample || '.pak'})，已自动同步列表`, 3500)
+        })
+        .catch(() => {})
+    }).then((fn) => {
+      unlistenFs = fn
+    })
+
+    return () => {
+      unlistenNxm?.()
+      unlistenFs?.()
+    }
+  }, [addAlert])
+
+  // 动态绑定/解绑 Rust notify 目录监控器
+  useEffect(() => {
+    if (typeof window === 'undefined' || !('__TAURI_INTERNALS__' in window)) return
+    if (settings.autoWatchModsDirectory !== false && settings.modsPath.trim()) {
+      void settingsApi.watchModsDirectory(settings.modsPath).catch(() => {})
+    } else {
+      void settingsApi.unwatchModsDirectory().catch(() => {})
+    }
+  }, [settings.modsPath, settings.autoWatchModsDirectory])
+
   // 缺失模组自动提示
   useEffect(() => {
     if (missingMods.length > 0) {
@@ -184,8 +276,9 @@ export default function App() {
         openMissing()
       }
     }
-  }, [missingMods.length])
+  }, [missingMods.length, openMissing])
 
+  // 语音朗读当前激活顺序
   useEffect(() => {
     function stopSpeaking() {
       if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
@@ -210,7 +303,7 @@ export default function App() {
       const utterance = new SpeechSynthesisUtterance(lines.join('. '))
       utterance.lang = 'zh-CN'
       utterance.rate = 1
-      utterance.onstart = () => addAlert('info', `开始朗读 ${activeMods.length} 个激活模组`, 3000)
+      utterance.onstart = () => addAlert('info', `开始朗读 ${activeMods.length} 个已激活模组`, 3000)
       utterance.onerror = () => addAlert('error', '朗读当前顺序失败')
       utterance.onend = () => addAlert('success', '已完成当前顺序朗读', 3000)
       window.speechSynthesis.speak(utterance)
@@ -224,15 +317,24 @@ export default function App() {
     }
   }, [addAlert])
 
-  // 全局快捷键（不在 MainModView 内处理的部分）
+  // 全局键盘快捷键
   useEffect(() => {
     function handler(e: KeyboardEvent) {
+      // 允许 Ctrl+K 即使聚焦在搜索输入框中也能立即唤起全局命令面板
+      if (matchesKeybinding(e, settings, 'openCommandPalette')) {
+        e.preventDefault()
+        toggleCommandPalette()
+        return
+      }
+
       const inInput =
         e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement
       if (inInput) return
+
       const canToggleUpdatesView =
         useUIStore.getState().activeTab === 'updates' || useUIStore.getState().modUpdatesCount > 0
       const actions: [Parameters<typeof matchesKeybinding>[2], () => void][] = [
+        ['openShareReport', openShareReport],
         ['openSettings', openSettings],
         ['openKeybindings', openKeybindings],
         ['openAbout', toggleAbout],
@@ -244,74 +346,41 @@ export default function App() {
             setTab(useUIStore.getState().activeTab === 'updates' ? 'mods' : 'updates')
           },
         ],
-        ['refresh', () => document.dispatchEvent(new CustomEvent('toolbar:refresh'))],
-        ['importMod', () => document.dispatchEvent(new CustomEvent('toolbar:importMod'))],
-        ['newOrder', () => document.dispatchEvent(new CustomEvent('toolbar:newOrder'))],
-        ['saveOrder', () => document.dispatchEvent(new CustomEvent('toolbar:save'))],
-        ['saveOrderAs', () => document.dispatchEvent(new CustomEvent('toolbar:saveAs'))],
-        [
-          'copyOrderToClipboard',
-          () => document.dispatchEvent(new CustomEvent('toolbar:copyOrderToClipboard')),
-        ],
-        [
-          'copySelectedModUuids',
-          () => document.dispatchEvent(new CustomEvent('toolbar:copySelectedModUuids')),
-        ],
-        [
-          'compareCurrentOrder',
-          () => document.dispatchEvent(new CustomEvent('toolbar:compareCurrentOrder')),
-        ],
-        ['importFromSave', () => document.dispatchEvent(new CustomEvent('toolbar:importFromSave'))],
-        [
-          'importFromSaveAsNew',
-          () => document.dispatchEvent(new CustomEvent('toolbar:importFromSaveAsNew')),
-        ],
-        ['renameSave', () => document.dispatchEvent(new CustomEvent('toolbar:renameSave'))],
-        [
-          'importOrderFromFile',
-          () => document.dispatchEvent(new CustomEvent('toolbar:importOrderFromFile')),
-        ],
-        [
-          'importOrderFromZip',
-          () => document.dispatchEvent(new CustomEvent('toolbar:importOrderFromZip')),
-        ],
-        ['exportToGame', () => document.dispatchEvent(new CustomEvent('toolbar:exportToGame'))],
-        ['exportToText', () => document.dispatchEvent(new CustomEvent('toolbar:exportToText'))],
-        ['exportToZip', () => document.dispatchEvent(new CustomEvent('toolbar:exportToZip'))],
-        ['exportToZipAs', () => document.dispatchEvent(new CustomEvent('toolbar:exportToZipAs'))],
+        ['refresh', () => emitAppEvent('toolbar:refresh')],
+        ['importMod', () => emitAppEvent('toolbar:importMod')],
+        ['newOrder', () => emitAppEvent('toolbar:newOrder')],
+        ['saveOrder', () => emitAppEvent('toolbar:save')],
+        ['saveOrderAs', () => emitAppEvent('toolbar:saveAs')],
+        ['copyOrderToClipboard', () => emitAppEvent('toolbar:copyOrderToClipboard')],
+        ['copySelectedModUuids', () => emitAppEvent('toolbar:copySelectedModUuids')],
+        ['compareCurrentOrder', () => emitAppEvent('toolbar:compareCurrentOrder')],
+        ['importFromSave', () => emitAppEvent('toolbar:importFromSave')],
+        ['importFromSaveAsNew', () => emitAppEvent('toolbar:importFromSaveAsNew')],
+        ['renameSave', () => emitAppEvent('toolbar:renameSave')],
+        ['importOrderFromFile', () => emitAppEvent('toolbar:importOrderFromFile')],
+        ['importOrderFromZip', () => emitAppEvent('toolbar:importOrderFromZip')],
+        ['exportToGame', () => emitAppEvent('toolbar:exportToGame')],
+        ['exportToText', () => emitAppEvent('toolbar:exportToText')],
+        ['exportToZip', () => emitAppEvent('toolbar:exportToZip')],
+        ['exportToZipAs', () => emitAppEvent('toolbar:exportToZipAs')],
         [
           'refreshModUpdates',
           () => {
             setTab('updates')
-            document.dispatchEvent(new CustomEvent('updates:check'))
+            emitAppEvent('updates:check')
           },
         ],
         ['toggleFileNameDisplay', () => useUIStore.getState().toggleShowFileNames()],
-        ['openModsFolder', () => document.dispatchEvent(new CustomEvent('toolbar:openModsFolder'))],
-        ['openGameFolder', () => document.dispatchEvent(new CustomEvent('toolbar:openGameFolder'))],
-        ['openLogsFolder', () => document.dispatchEvent(new CustomEvent('toolbar:openLogsFolder'))],
-        ['launchGame', () => document.dispatchEvent(new CustomEvent('toolbar:launchGame'))],
-        [
-          'extractSelectedMods',
-          () => document.dispatchEvent(new CustomEvent('toolbar:extractSelectedMods')),
-        ],
-        [
-          'extractSelectedAdventure',
-          () => document.dispatchEvent(new CustomEvent('toolbar:extractSelectedAdventure')),
-        ],
-        [
-          'openVersionGenerator',
-          () => document.dispatchEvent(new CustomEvent('toolbar:openVersionGenerator')),
-        ],
-        [
-          'installScriptExtender',
-          () => document.dispatchEvent(new CustomEvent('toolbar:installScriptExtender')),
-        ],
-        [
-          'speakActiveOrder',
-          () => document.dispatchEvent(new CustomEvent('toolbar:speakActiveOrder')),
-        ],
-        ['stopSpeaking', () => document.dispatchEvent(new CustomEvent('toolbar:stopSpeaking'))],
+        ['openModsFolder', () => emitAppEvent('toolbar:openModsFolder')],
+        ['openGameFolder', () => emitAppEvent('toolbar:openGameFolder')],
+        ['openLogsFolder', () => emitAppEvent('toolbar:openLogsFolder')],
+        ['launchGame', () => emitAppEvent('toolbar:launchGame')],
+        ['extractSelectedMods', () => emitAppEvent('toolbar:extractSelectedMods')],
+        ['extractSelectedAdventure', () => emitAppEvent('toolbar:extractSelectedAdventure')],
+        ['openVersionGenerator', () => emitAppEvent('toolbar:openVersionGenerator')],
+        ['installScriptExtender', () => emitAppEvent('toolbar:installScriptExtender')],
+        ['speakActiveOrder', () => emitAppEvent('toolbar:speakActiveOrder')],
+        ['stopSpeaking', () => emitAppEvent('toolbar:stopSpeaking')],
       ]
 
       for (const [action, run] of actions) {
@@ -324,28 +393,36 @@ export default function App() {
     }
     window.addEventListener('keydown', handler)
     return () => window.removeEventListener('keydown', handler)
-  }, [settings, openSettings, openKeybindings, toggleAbout, setTab])
-
-  function closeUpdatesView() {
-    useUIStore.getState().setModUpdatesCount(0)
-    setTab('mods')
-  }
+  }, [
+    settings,
+    openSettings,
+    openKeybindings,
+    toggleAbout,
+    toggleCommandPalette,
+    openShareReport,
+    setTab,
+  ])
 
   return (
     <ThemeProvider>
-      <div className="flex flex-col h-screen bg-bg text-text overflow-hidden relative select-none">
+      <div className="flex flex-col h-screen bg-background text-foreground overflow-hidden relative select-none">
         <Toolbar />
-        <AlertBar />
         <div className="flex-1 min-h-0">
           <MainModView />
         </div>
         <StatusBar />
+
+        {/* 原生窗口文件拖拽接收层 & Sonner 通知栈 */}
+        <WindowDropzoneOverlay />
+        <Toaster />
 
         {/* 全局弹窗层 */}
         <LoadingOverlay />
         <ProgressModal />
         <ConfirmModal />
         <Suspense fallback={null}>
+          <CommandPalette />
+          <ShareReportModal />
           <AboutModal />
           <VersionGeneratorModal />
           <MissingModsModal />
@@ -365,7 +442,7 @@ export default function App() {
             }}
             onOpenRecoveryCenter={() => {
               setStartupHealthOpen(false)
-              document.dispatchEvent(new CustomEvent('toolbar:openRecoveryCenter'))
+              emitAppEvent('toolbar:openRecoveryCenter')
             }}
             onApplyDetectedPaths={() => {
               void applyDetectedStartupPaths()
@@ -377,24 +454,29 @@ export default function App() {
           <KeybindingsModal />
         </Suspense>
 
-        {/* 设置弹窗 */}
-        <Modal title="设置" open={settingsOpen} onClose={closeSettings} width="max-w-3xl">
-          <Suspense fallback={<ModalLoadingState label="正在加载设置..." />}>
+        {/* 偏好设置弹窗 */}
+        <AppDialog
+          title="偏好设置与系统集成"
+          open={settingsOpen}
+          onClose={closeSettings}
+          width="max-w-4xl"
+        >
+          <Suspense fallback={<ModalLoadingState label="正在加载偏好设置..." />}>
             <SettingsView />
           </Suspense>
-        </Modal>
+        </AppDialog>
 
-        {/* 更新弹窗 */}
-        <Modal
-          title="模组更新"
+        {/* 模组更新并发审计中心弹窗 */}
+        <AppDialog
+          title="模组更新并发审计中心"
           open={activeTab === 'updates'}
-          onClose={closeUpdatesView}
-          width="max-w-xl"
+          onClose={() => setTab('mods')}
+          width="max-w-4xl"
         >
           <Suspense fallback={<ModalLoadingState label="正在加载更新视图..." />}>
             <UpdatesView />
           </Suspense>
-        </Modal>
+        </AppDialog>
       </div>
     </ThemeProvider>
   )
@@ -464,7 +546,7 @@ export default function App() {
   async function repairModCrashSanityCheck() {
     const report = startupHealth
     if (!report?.appDataGameFolder) {
-      addAlert('warning', '当前无法推断 AppData 游戏目录，请先配置 Profiles 路径')
+      addAlert('warning', '当前无法推断 AppData 游戏目录，请先配置配置文件路径')
       return
     }
 
@@ -485,7 +567,7 @@ export default function App() {
 }
 
 function ModalLoadingState({ label }: { label: string }) {
-  return <div className="py-8 text-center text-sm text-text-faint">{label}</div>
+  return <div className="py-8 text-center text-sm text-muted-foreground">{label}</div>
 }
 
 async function applySavedProfileOrder(

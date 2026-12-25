@@ -1,239 +1,161 @@
 import { useState } from 'react'
-import { Save, RotateCcw, FolderOpen } from 'lucide-react'
-import { Button } from '../common'
-import { ContextMenu } from '../common'
-import type { ContextMenuEntry } from '../common'
-import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { CheckCircle2, FolderOpen, RotateCcw } from 'lucide-react'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { GeneralSettings } from './GeneralSettings'
+import { PathSettings } from './PathSettings'
+import { LaunchSettings } from './LaunchSettings'
 import { ExtenderSettings, ExtenderUpdaterSettingsPanel } from './ExtenderSettings'
-import { AdvancedSettings } from './AdvancedSettings'
 import { NexusSettings } from './NexusSettings'
 import { KeybindingsEditor } from './KeybindingsModal'
+import { AdvancedSettings } from './AdvancedSettings'
 import { useSettingsStore, defaultSettings } from '../../stores/settingsStore'
 import { useUIStore } from '../../stores/uiStore'
 import { settingsApi } from '../../api/tauri-api'
+import { DEFAULT_KEYBINDINGS } from '../../config/keybindings'
 
-type Tab = 'general' | 'extender' | 'updater' | 'sources' | 'keybindings' | 'advanced'
-
-const TABS: { id: Tab; label: string }[] = [
-  { id: 'general', label: '通用' },
-  { id: 'extender', label: 'Script Extender' },
-  { id: 'updater', label: 'Updater' },
-  { id: 'sources', label: '来源' },
-  { id: 'keybindings', label: '快捷键' },
-  { id: 'advanced', label: '高级' },
-]
+type SettingsTabId =
+  | 'general'
+  | 'paths'
+  | 'launch'
+  | 'extender'
+  | 'updater'
+  | 'sources'
+  | 'keybindings'
+  | 'advanced'
 
 export function SettingsView() {
-  const [tab, setTab] = useState<Tab>('general')
-  const [tabContextMenu, setTabContextMenu] = useState<{
-    x: number
-    y: number
-    items: ContextMenuEntry[]
-  } | null>(null)
-  const { settings, save, saveExtender, saveExtenderUpdater } = useSettingsStore()
+  const [tab, setTab] = useState<SettingsTabId>('general')
+  const { settings, save } = useSettingsStore()
   const { addAlert, closeSettings, requestConfirm } = useUIStore()
-  const [, setHasChanges] = useState(false)
 
-  // 标记有更改（子组件调用 save 时会触发）
-  // 注意：当前实现是实时保存，这里只是添加 UI 反馈
-
-  async function handleSave() {
-    try {
-      if (tab === 'extender' || tab === 'updater') {
-        await settingsApi.exportScriptExtenderConfig(
-          settings.gameExecutablePath,
-          settings.gameDataPath || undefined,
-          settings.currentProfilePath || undefined,
-          settings.extenderSettings,
-          settings.extenderUpdaterSettings,
-        )
-        addAlert('success', 'Script Extender 配置已导出')
-      } else {
-        addAlert('success', '设置已保存')
-      }
-      setHasChanges(false)
-    } catch (e: any) {
-      addAlert('error', `保存失败：${e}`)
-    }
-  }
-
-  async function handleReset() {
+  async function handleResetCurrentTab() {
     const choice = await requestConfirm({
-      title: '恢复默认设置',
-      message: '确定要恢复当前设置页为默认值吗？此操作不可撤销。',
+      title: '恢复当前页签默认设置',
+      message: '仅重置当前打开的设置页签选项为推荐默认值，不会清空您的已配置路径与个人备注。',
       confirmText: '恢复默认',
-      cancelText: '取消',
       danger: true,
     })
     if (choice !== 'confirm') return
-    try {
-      if (tab === 'extender') {
-        await saveExtender({ ...defaultSettings.extenderSettings })
-        addAlert('success', 'Script Extender 设置已恢复默认')
-      } else if (tab === 'updater') {
-        await saveExtenderUpdater({ ...defaultSettings.extenderUpdaterSettings })
-        addAlert('success', 'Updater 设置已恢复默认')
-      } else if (tab === 'keybindings') {
-        await save({ keybindings: defaultSettings.keybindings })
-        addAlert('success', '快捷键已恢复默认')
-      } else {
-        await save({
-          ...defaultSettings,
-          gameDataPath: settings.gameDataPath,
-          gameExecutablePath: settings.gameExecutablePath,
-          modsPath: settings.modsPath,
-          profilesPath: settings.profilesPath,
-          loadOrderPath: settings.loadOrderPath,
-          documentsFolderPathOverride: settings.documentsFolderPathOverride,
-          currentProfileName: settings.currentProfileName,
-          currentProfilePath: settings.currentProfilePath,
-          modSourceOverrides: settings.modSourceOverrides,
-          extenderSettings: settings.extenderSettings,
-          extenderUpdaterSettings: settings.extenderUpdaterSettings,
-        })
-        addAlert('success', '设置已恢复为默认值')
-      }
-      setHasChanges(false)
-    } catch (e: any) {
-      addAlert('error', `恢复失败：${e}`)
+
+    if (tab === 'extender') {
+      await save({ extenderSettings: defaultSettings.extenderSettings })
+    } else if (tab === 'updater') {
+      await save({ extenderUpdaterSettings: defaultSettings.extenderUpdaterSettings })
+    } else if (tab === 'keybindings') {
+      await save({ keybindings: DEFAULT_KEYBINDINGS, globalLaunchShortcut: '' })
+    } else if (tab === 'launch') {
+      await save({
+        launchType: defaultSettings.launchType,
+        launchDX11: defaultSettings.launchDX11,
+        customLaunchAction: '',
+        customLaunchArgs: '',
+        gameLaunchParams: '',
+        gameStoryLogEnabled: false,
+        disableLauncherTelemetry: false,
+        disableLauncherModWarnings: false,
+        actionOnGameLaunch: 'None',
+      })
+    } else if (tab === 'sources') {
+      await save({
+        nexusEnabled: true,
+        workshopEnabled: true,
+      })
+    } else if (tab === 'advanced') {
+      await save({
+        debugModeEnabled: false,
+        logEnabled: false,
+      })
+    } else if (tab === 'general') {
+      await save({
+        theme: 'dark',
+        showFileNames: false,
+        enableColorblindSupport: false,
+        autoAddDependenciesWhenExporting: true,
+        shiftListFocusOnSwap: true,
+        disableMissingModWarnings: false,
+        deleteModCrashSanityCheck: true,
+        modSettingsSchemaMode: 'patch7_8',
+        minimizeToTray: true,
+      })
     }
+    addAlert('success', '当前页签已恢复推荐默认配置')
   }
 
-  async function handleOpenSettingsFolder() {
-    const settingsFolder = resolveSettingsFolder(settings.loadOrderPath)
-    if (!settingsFolder) {
-      addAlert('warning', '当前无法推断设置目录')
+  function openConfigDirectory() {
+    const folder = settings.loadOrderPath.replace(/[\\/]Orders$/i, '')
+    if (!folder) {
+      addAlert('warning', '尚未定位配置存储目录')
       return
     }
-
-    try {
-      await settingsApi.openFolder(settingsFolder)
-    } catch (e: any) {
-      addAlert('error', `打开设置目录失败：${e}`)
-    }
-  }
-
-  function openTabContextMenu(e: React.MouseEvent, tabId: Tab) {
-    e.preventDefault()
-    const targetPath = resolveTabPath(tabId, settings.loadOrderPath)
-    const targetFolder = resolveSettingsFolder(settings.loadOrderPath)
-    setTabContextMenu({
-      x: e.clientX,
-      y: e.clientY,
-      items: [
-        {
-          label: '打开设置目录',
-          onClick: () => targetFolder && settingsApi.openFolder(targetFolder),
-          disabled: !targetFolder,
-        },
-        {
-          label: '复制设置目录路径',
-          onClick: () => targetFolder && writeText(targetFolder),
-          disabled: !targetFolder,
-        },
-        { separator: true },
-        {
-          label: '打开对应设置文件',
-          onClick: () => targetPath && settingsApi.openFile(targetPath),
-          disabled: !targetPath,
-        },
-        {
-          label: '复制对应设置文件路径',
-          onClick: () => targetPath && writeText(targetPath),
-          disabled: !targetPath,
-        },
-      ],
-    })
+    void settingsApi.openFolder(folder).catch(() => addAlert('warning', '打开配置目录失败'))
   }
 
   return (
-    <div className="flex flex-col h-full -m-4">
-      <div className="flex gap-0 border-b border-border-subtle overflow-x-auto flex-shrink-0 px-4">
-        {TABS.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => setTab(t.id)}
-            onContextMenu={(e) => openTabContextMenu(e, t.id)}
-            className={`px-4 py-2 text-xs whitespace-nowrap transition-colors border-b-2 -mb-px ${
-              tab === t.id
-                ? 'border-accent text-accent'
-                : 'border-transparent text-text-muted hover:text-text'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-      {tabContextMenu && (
-        <ContextMenu
-          x={tabContextMenu.x}
-          y={tabContextMenu.y}
-          items={tabContextMenu.items}
-          onClose={() => setTabContextMenu(null)}
-        />
-      )}
+    <div className="flex flex-col gap-3">
+      <Tabs value={tab} onValueChange={(v) => setTab(v as SettingsTabId)}>
+        <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 p-1">
+          <TabsTrigger value="general">常规与系统</TabsTrigger>
+          <TabsTrigger value="paths">目录与路径</TabsTrigger>
+          <TabsTrigger value="launch">游戏启动</TabsTrigger>
+          <TabsTrigger value="extender">脚本扩展器 (SE)</TabsTrigger>
+          <TabsTrigger value="updater">SE 更新通道</TabsTrigger>
+          <TabsTrigger value="sources">Nexus / 工坊</TabsTrigger>
+          <TabsTrigger value="keybindings">快捷键</TabsTrigger>
+          <TabsTrigger value="advanced">高级与诊断</TabsTrigger>
+        </TabsList>
 
-      <div className="flex-1 overflow-y-auto min-h-0 px-4 py-4">
-        {tab === 'general' && <GeneralSettings />}
-        {tab === 'extender' && <ExtenderSettings />}
-        {tab === 'updater' && <ExtenderUpdaterSettingsPanel />}
-        {tab === 'sources' && <NexusSettings />}
-        {tab === 'keybindings' && <KeybindingsEditor />}
-        {tab === 'advanced' && <AdvancedSettings />}
-      </div>
+        <ScrollArea className="h-[58vh] pr-2 mt-2">
+          <TabsContent value="general" className="mt-0">
+            <GeneralSettings />
+          </TabsContent>
+          <TabsContent value="paths" className="mt-0">
+            <PathSettings />
+          </TabsContent>
+          <TabsContent value="launch" className="mt-0">
+            <LaunchSettings />
+          </TabsContent>
+          <TabsContent value="extender" className="mt-0">
+            <ExtenderSettings />
+          </TabsContent>
+          <TabsContent value="updater" className="mt-0">
+            <ExtenderUpdaterSettingsPanel />
+          </TabsContent>
+          <TabsContent value="sources" className="mt-0">
+            <NexusSettings />
+          </TabsContent>
+          <TabsContent value="keybindings" className="mt-0">
+            <KeybindingsEditor />
+          </TabsContent>
+          <TabsContent value="advanced" className="mt-0">
+            <AdvancedSettings />
+          </TabsContent>
+        </ScrollArea>
+      </Tabs>
 
-      {/* 底部操作栏 */}
-      <div className="flex items-center justify-between gap-3 px-4 py-3 border-t border-border-subtle bg-bg-subtle shrink-0">
-        <div className="flex gap-2">
-          <Button size="sm" variant="ghost" onClick={handleOpenSettingsFolder}>
-            <FolderOpen size={13} /> 打开设置目录
-          </Button>
-          <Button size="sm" variant="ghost" onClick={handleReset}>
-            <RotateCcw size={13} /> 恢复默认
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/80 pt-3">
+        <div className="flex items-center gap-2">
+          <Badge variant="success">
+            <CheckCircle2 className="size-3" /> 变更已实时自动落盘
+          </Badge>
+          <Button size="xs" variant="ghost" onClick={openConfigDirectory}>
+            <FolderOpen className="size-3" /> 打开配置目录
           </Button>
         </div>
-        <div className="flex gap-2">
-          <Button size="sm" variant="ghost" onClick={closeSettings}>
-            关闭
-          </Button>
-          <Button size="sm" onClick={handleSave}>
-            <Save size={13} /> 保存
+
+        <div className="flex items-center gap-2">
+          {tab !== 'paths' && (
+            <Button size="sm" variant="outline" onClick={() => void handleResetCurrentTab()}>
+              <RotateCcw className="size-3.5" /> 重置本页默认
+            </Button>
+          )}
+          <Button size="sm" variant="primary" onClick={closeSettings}>
+            完成并关闭
           </Button>
         </div>
       </div>
     </div>
   )
-}
-
-function resolveSettingsFolder(loadOrderPath: string) {
-  const normalized = loadOrderPath.trim()
-  if (!normalized) return ''
-
-  if (/[\\/]Orders$/i.test(normalized)) {
-    return normalized.replace(/[\\/]Orders$/i, '')
-  }
-
-  return normalized.replace(/[\\/][^\\/]+$/g, '')
-}
-
-function resolveTabPath(tab: Tab, loadOrderPath: string) {
-  const folder = resolveSettingsFolder(loadOrderPath)
-  if (!folder) return ''
-
-  switch (tab) {
-    case 'general':
-    case 'advanced':
-      return `${folder}\\settings.json`
-    case 'extender':
-      return `${folder}\\ScriptExtenderSettings.json`
-    case 'updater':
-      return `${folder}\\ScriptExtenderUpdaterConfig.json`
-    case 'sources':
-      return `${folder}\\settings.json`
-    case 'keybindings':
-      return `${folder}\\keybindings.json`
-    default:
-      return ''
-  }
 }

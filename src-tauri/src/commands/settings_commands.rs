@@ -1,9 +1,9 @@
-use crate::services::{app_resources, file_system, registry};
+use crate::services::{app_resources, file_system, http_client::shared_http_client, mod_watcher::{self, ModWatcherState}, pe_version, registry, tray};
+use sha2::{Digest, Sha256};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{Cursor, Read};
-use std::process::Command;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{AppHandle, Manager};
@@ -51,7 +51,7 @@ pub fn get_app_config() -> app_resources::AppResources {
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), String> {
     validate_external_url(&url)?;
-    open::that(&url).map_err(|e| e.to_string())
+    tauri_plugin_opener::open_url(&url, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -63,11 +63,7 @@ pub fn open_folder(folder_path: String) -> Result<(), String> {
     if !path.is_dir() {
         return Err(format!("路径不是文件夹：{}", path.display()));
     }
-    std::process::Command::new("explorer")
-        .arg(path)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -79,7 +75,7 @@ pub fn open_file(file_path: String) -> Result<(), String> {
     if !path.is_file() {
         return Err(format!("路径不是文件：{}", path.display()));
     }
-    open::that(path).map_err(|e| e.to_string())
+    tauri_plugin_opener::open_path(path, None::<&str>).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -91,11 +87,7 @@ pub fn reveal_file(file_path: String) -> Result<(), String> {
     if !path.is_file() {
         return Err(format!("路径不是文件：{}", path.display()));
     }
-    std::process::Command::new("explorer")
-        .arg(format!("/select,{}", path.display()))
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(())
+    tauri_plugin_opener::reveal_item_in_dir(path).map_err(|e| e.to_string())
 }
 
 #[tauri::command]
@@ -212,38 +204,45 @@ pub fn get_workshop_path() -> Result<String, String> {
 #[tauri::command]
 pub fn get_executable_version(executable_path: String) -> Result<String, String> {
     let path = Path::new(executable_path.trim());
-    if !path.exists() {
-        return Err(format!("文件不存在：{}", path.display()));
-    }
-    if !path.is_file() {
-        return Err(format!("路径不是文件：{}", path.display()));
-    }
+    pe_version::read_pe_file_version(path)
+}
 
-    let escaped = path.to_string_lossy().replace('\'', "''");
-    let script = format!(
-        "$v = [System.Diagnostics.FileVersionInfo]::GetVersionInfo('{escaped}'); Write-Output \"$($v.FileMajorPart).$($v.FileMinorPart).$($v.FileBuildPart).$($v.FilePrivatePart)\""
-    );
+#[tauri::command]
+pub async fn compute_file_sha256(file_path: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        let path = Path::new(file_path.trim());
+        if !path.exists() || !path.is_file() {
+            return Err(format!("文件不存在：{}", path.display()));
+        }
+        let mut file = File::open(path).map_err(|e| format!("打开文件失败: {e}"))?;
+        let mut hasher = Sha256::new();
+        let mut buffer = [0u8; 64 * 1024];
+        loop {
+            let n = file.read(&mut buffer).map_err(|e| format!("读取文件失败: {e}"))?;
+            if n == 0 {
+                break;
+            }
+            hasher.update(&buffer[..n]);
+        }
+        Ok(hex::encode(hasher.finalize()))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
 
-    let output = Command::new("powershell")
-        .args(["-NoProfile", "-Command", &script])
-        .output()
-        .map_err(|e| format!("读取文件版本失败: {e}"))?;
+#[tauri::command]
+pub fn watch_mods_directory(
+    app: AppHandle,
+    state: tauri::State<'_, ModWatcherState>,
+    mods_path: String,
+) -> Result<bool, String> {
+    mod_watcher::start_watching_mods_dir(&state, app, &mods_path)
+}
 
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(if stderr.is_empty() {
-            "读取文件版本失败".to_string()
-        } else {
-            format!("读取文件版本失败: {stderr}")
-        });
-    }
-
-    let version = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if version.is_empty() {
-        Err("未能读取到文件版本".to_string())
-    } else {
-        Ok(version)
-    }
+#[tauri::command]
+pub fn unwatch_mods_directory(state: tauri::State<'_, ModWatcherState>) -> Result<(), String> {
+    mod_watcher::stop_watching_mods_dir(&state);
+    Ok(())
 }
 
 #[tauri::command]
@@ -387,17 +386,20 @@ struct ScriptExtenderUpdateVersion {
 #[tauri::command]
 pub async fn fetch_script_extender_updates(
     update_channel: String,
+    custom_manifest_url: Option<String>,
 ) -> Result<ScriptExtenderUpdateManifestInfo, String> {
     let channel = update_channel.trim();
     if channel.is_empty() {
         return Err("更新频道不能为空".to_string());
     }
 
-    let url = BG3SE_EXTENDER_MANIFEST_URL.replacen("{0}", channel, 1);
-    let text = reqwest::Client::builder()
-        .user_agent("BG3ModManager/2.0 script-extender-updates")
-        .build()
-        .map_err(|e| format!("创建 Script Extender 更新客户端失败: {e}"))?
+    let url = custom_manifest_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|u| !u.is_empty())
+        .map(|u| u.replacen("{0}", channel, 1))
+        .unwrap_or_else(|| BG3SE_EXTENDER_MANIFEST_URL.replacen("{0}", channel, 1));
+    let text = shared_http_client()
         .get(&url)
         .send()
         .await
@@ -484,7 +486,7 @@ pub async fn install_script_extender(
 ) -> Result<ScriptExtenderInstallResult, String> {
     let bin_path = resolve_existing_bg3_bin_path(&game_executable_path, game_data_path.as_deref())?;
     let client = reqwest::Client::builder()
-        .user_agent("BG3ModManager/2.0 script-extender-installer")
+        .user_agent("BG3ModManager/3.0 script-extender-installer")
         .build()
         .map_err(|e| format!("创建下载客户端失败: {e}"))?;
 
@@ -580,7 +582,89 @@ pub fn export_script_extender_config(
 
 #[tauri::command]
 pub async fn run_diagnostics(request: DiagnosticsRequest) -> Result<DiagnosticsReport, String> {
-    Ok(build_diagnostics_report(&request))
+    tokio::task::spawn_blocking(move || build_diagnostics_report(&request))
+        .await
+        .map_err(|e| format!("运行诊断失败: {e}"))
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NexusUserValidationResult {
+    pub valid: bool,
+    pub name: String,
+    pub is_premium: bool,
+    pub daily_remaining: Option<String>,
+    pub hourly_remaining: Option<String>,
+    pub message: String,
+}
+
+#[tauri::command]
+pub async fn validate_nexus_api_key(api_key: String) -> Result<NexusUserValidationResult, String> {
+    let trimmed = api_key.trim();
+    if trimmed.is_empty() {
+        return Err("请先输入 Nexus Mods 个人 API 密钥".to_string());
+    }
+
+    let response = shared_http_client()
+        .get("https://api.nexusmods.com/v1/users/validate.json")
+        .header("apikey", trimmed)
+        .send()
+        .await
+        .map_err(|e| format!("连接 Nexus Mods API 失败：{e}"))?;
+
+    let daily_remaining = response
+        .headers()
+        .get("x-rl-daily-remaining")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+    let hourly_remaining = response
+        .headers()
+        .get("x-rl-hourly-remaining")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string);
+
+    if !response.status().is_success() {
+        return Ok(NexusUserValidationResult {
+            valid: false,
+            name: String::new(),
+            is_premium: false,
+            daily_remaining,
+            hourly_remaining,
+            message: format!("API 密钥校验未通过（HTTP {}）", response.status()),
+        });
+    }
+
+    let payload = response
+        .json::<Value>()
+        .await
+        .map_err(|e| format!("解析 Nexus 用户信息失败：{e}"))?;
+    let name = payload
+        .get("name")
+        .and_then(Value::as_str)
+        .unwrap_or("Nexus 用户")
+        .to_string();
+    let is_premium = payload
+        .get("is_premium")
+        .and_then(Value::as_bool)
+        .unwrap_or(false);
+
+    Ok(NexusUserValidationResult {
+        valid: true,
+        name: name.clone(),
+        is_premium,
+        daily_remaining,
+        hourly_remaining,
+        message: format!(
+            "已验证账号：{}（{}）",
+            name,
+            if is_premium { "Premium 会员" } else { "普通会员" }
+        ),
+    })
+}
+
+#[tauri::command]
+pub fn set_tray_minimize_preference(enabled: bool) {
+    tray::set_minimize_to_tray(enabled);
 }
 
 fn remove_dir_contents(path: &Path) -> std::io::Result<u64> {
@@ -1004,16 +1088,28 @@ fn resolve_config_export_dir(
     game_executable_path: &str,
     game_data_path: Option<&str>,
 ) -> Result<PathBuf, String> {
-    if let Some(profile_path) = profile_path.map(str::trim).filter(|path| !path.is_empty()) {
-        return Ok(Path::new(profile_path).to_path_buf());
-    }
-
-    let bin_path = resolve_bg3_bin_path(game_executable_path, game_data_path)?;
-    if bin_path.exists() || bin_path.parent().is_some_and(Path::exists) {
+    // Norbyte BG3SE (DWrite.dll) 严格从游戏 bin 目录读取 ScriptExtenderSettings.json 与 ScriptExtenderUpdaterConfig.json
+    if let Ok(bin_path) = resolve_bg3_bin_path(game_executable_path, game_data_path)
+        && (bin_path.exists() || bin_path.parent().is_some_and(Path::exists))
+    {
         return Ok(bin_path);
     }
 
-    Err("请先选择 profile，或配置有效的 BG3 可执行文件路径".to_string())
+    if let Some(raw_profile) = profile_path.map(str::trim).filter(|path| !path.is_empty()) {
+        let p = Path::new(raw_profile);
+        if p.file_name()
+            .and_then(|n| n.to_str())
+            .is_some_and(|n| n.eq_ignore_ascii_case("modsettings.lsx"))
+        {
+            if let Some(parent) = p.parent() {
+                return Ok(parent.to_path_buf());
+            }
+        } else {
+            return Ok(p.to_path_buf());
+        }
+    }
+
+    Err("请先配置有效的 BG3 可执行文件路径（bin/bg3.exe 或 bin/bg3_dx11.exe）以导出脚本扩展器配置".to_string())
 }
 
 fn build_extender_settings_json(settings: &Value) -> Value {

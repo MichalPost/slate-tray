@@ -1,30 +1,42 @@
+import { useMemo } from 'react'
 import {
   AlertTriangle,
   CheckCircle2,
   Copy,
-  GitCompareArrows,
-  MousePointerSquareDashed,
-  Puzzle,
-  RotateCcw,
+  FileSearch,
+  Layers,
+  Loader2,
   ShieldAlert,
+  Sparkles,
+  Trash2,
 } from 'lucide-react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
-import { Modal } from './Modal'
-import { Button } from './Button'
-import { Badge } from './Badge'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Card } from '@/components/ui/card'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { AppDialog as Modal } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
 import { useModStore } from '../../stores/modStore'
-import { useUIStore } from '../../stores/uiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useUIStore } from '../../stores/uiStore'
+import { modApi } from '../../api/tauri-api'
 import {
   buildModHealthActionItems,
-  getModHealthIssueCount,
   buildModHealthSummary,
+  findObsoleteModFixerMods,
+  getModHealthIssueCount,
   sortModsByDependencies,
   type ModHealthActionItem,
-  type ModHealthSummary,
 } from '../../lib/modHealth'
-import { buildSelectionByUuids } from '../../lib/modSelection'
 import { describeBlockedModsFollowUp } from '../../lib/modHealthFollowUp'
+import { buildSelectionByUuids } from '../../lib/modSelection'
+
+function joinPathSafe(dir: string, file: string) {
+  const sep = dir.includes('/') && !dir.includes('\\') ? '/' : '\\'
+  return `${dir.replace(/[\\/]+$/, '')}${sep}${file}`
+}
 
 export function ModHealthModal() {
   const {
@@ -34,6 +46,7 @@ export function ModHealthModal() {
     selectedAdventureModUuid,
     reorderActiveMods,
     autoActivateDependencies,
+    smartAutoSortActiveMods,
   } = useModStore()
   const { settings } = useSettingsStore()
   const {
@@ -45,765 +58,585 @@ export function ModHealthModal() {
     setSelectedInactiveMods,
     openDeleteConfirm,
     openMissingMods,
+    pakConflictsResult,
+    pakConflictsScanning,
+    setPakConflictsResult,
+    setPakConflictsScanning,
   } = useUIStore()
-  const summary = buildModHealthSummary({
+
+  // 性能优化：仅在弹窗打开时执行重型图拓扑与冲突汇总计算
+  const health = useMemo(() => {
+    if (!modHealthOpen) return null
+    const summary = buildModHealthSummary({
+      activeMods,
+      inactiveMods,
+      adventureMods,
+      selectedAdventureModUuid,
+      modSourceOverrides: settings.modSourceOverrides,
+    })
+    const actionItems = buildModHealthActionItems(summary)
+    const issueCount = getModHealthIssueCount(summary)
+    const obsoleteModFixerMods = findObsoleteModFixerMods(activeMods)
+    return { summary, actionItems, issueCount, obsoleteModFixerMods }
+  }, [
+    modHealthOpen,
     activeMods,
     inactiveMods,
     adventureMods,
     selectedAdventureModUuid,
-  })
-  const actionItems = buildModHealthActionItems(summary)
-  const issueCount = getModHealthIssueCount(summary)
+    settings.modSourceOverrides,
+  ])
 
-  async function copyReport() {
+  async function handleDeepScanPakConflicts() {
+    if (!settings.modsPath.trim()) {
+      addAlert('warning', '请先在设置中配置有效的模组目录')
+      return
+    }
+    setPakConflictsScanning(true)
     try {
-      await writeText(formatHealthReport(summary))
-      addAlert('success', '已复制健康检查报告')
+      const activePaks = activeMods.map((m) => m.fileName).filter(Boolean)
+      const result = await modApi.scanPakConflicts(settings.modsPath, activePaks)
+      setPakConflictsResult(result)
+      addAlert(
+        result.conflictFileCount > 0 ? 'warning' : 'success',
+        result.conflictFileCount > 0
+          ? `深度扫描完成：在 ${result.scannedPakCount} 个激活 .pak 中发现 ${result.conflictFileCount} 处内部虚拟文件覆盖`
+          : `深度扫描完成：${result.scannedPakCount} 个激活 .pak 未发现内部文件覆盖冲突`,
+      )
+    } catch (err) {
+      addAlert('error', `扫描 .pak 内部文件冲突失败：${err instanceof Error ? err.message : String(err)}`)
+    } finally {
+      setPakConflictsScanning(false)
+    }
+  }
+
+  function handleAutoFixOrder() {
+    const depResult = autoActivateDependencies()
+    const sortResult = sortModsByDependencies(useModStore.getState().activeMods)
+    if (sortResult.movedCount > 0) {
+      reorderActiveMods(sortResult.sortedMods)
+    }
+    document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
+    addAlert(
+      'success',
+      `已完成依赖修复：激活前置 ${depResult.activatedCount} 项，调整顺序 ${depResult.movedCount + sortResult.movedCount} 项`,
+    )
+  }
+
+  function handleSmartSort() {
+    const res = smartAutoSortActiveMods()
+    document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
+    addAlert(
+      'success',
+      `智能一键排序完成：匹配社区预设 ${res.presetMatchedCount} 项，解算依赖边 ${res.dependencyEdgesResolved} 条，移动 ${res.movedCount} 个模组`,
+    )
+  }
+
+  function handleRemoveBlocked() {
+    const result = useModStore.getState().removeModsBlockedByMissingDependencies()
+    const msg = describeBlockedModsFollowUp(result)
+    document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
+    addAlert(result.remainingMissingCount > 0 ? 'warning' : 'success', msg)
+  }
+
+  function selectModsInWorkspace(uuids: string[]) {
+    const { activeSelection, inactiveSelection } = buildSelectionByUuids({
+      activeMods,
+      inactiveMods,
+      uuids,
+    })
+    if (activeSelection.length > 0)
+      setSelectedActiveMods(activeSelection, activeSelection[0] ?? null)
+    if (inactiveSelection.length > 0)
+      setSelectedInactiveMods(inactiveSelection, inactiveSelection[0] ?? null)
+    closeModHealth()
+    addAlert(
+      'info',
+      `已在主列表中定位选中 ${activeSelection.length + inactiveSelection.length} 个相关模组`,
+    )
+  }
+
+  function handleActionItem(item: ModHealthActionItem) {
+    switch (item.action) {
+      case 'auto-fix':
+        handleAutoFixOrder()
+        break
+      case 'remove-blocked-mods':
+        handleRemoveBlocked()
+        break
+      case 'open-missing-mods':
+        openMissingMods()
+        break
+      case 'open-updates':
+        closeModHealth()
+        setTab('updates')
+        document.dispatchEvent(new CustomEvent('updates:focus-compatibility-risk'))
+        break
+      case 'select-duplicate-uuid':
+        if (health) {
+          selectModsInWorkspace(
+            health.summary.duplicateUuids.flatMap((g) => g.mods.map((m) => m.uuid)),
+          )
+        }
+        break
+      case 'select-duplicate-file':
+        if (health) {
+          selectModsInWorkspace(
+            health.summary.duplicateFiles.flatMap((g) => g.mods.map((m) => m.uuid)),
+          )
+        }
+        break
+      case 'select-duplicate-folder':
+        if (health) {
+          selectModsInWorkspace(
+            health.summary.duplicateFolders.flatMap((g) => g.mods.map((m) => m.uuid)),
+          )
+        }
+        break
+      case 'select-invalid-folders':
+        if (health) {
+          selectModsInWorkspace(health.summary.invalidFolders.map((w) => w.mod.uuid))
+        }
+        break
+      default:
+        break
+    }
+  }
+
+  async function copyHealthReport() {
+    if (!health) return
+    const s = health.summary
+    const lines = [
+      `BG3模组管理器 - 模组健康检查报告`,
+      `总问题数: ${health.issueCount}`,
+      `缺失依赖: ${s.missingDependencies.length}`,
+      `未激活依赖: ${s.inactiveDependencies.length}`,
+      `顺序倒置: ${s.dependencyOrderWarnings.length}`,
+      `循环依赖: ${s.circularDependencies.length}`,
+      `重复 UUID/文件/目录: ${s.duplicateUuids.length}/${s.duplicateFiles.length}/${s.duplicateFolders.length}`,
+      `Patch 7+ 废弃 ModFixer 风险: ${health.obsoleteModFixerMods.length}`,
+    ]
+    try {
+      await writeText(lines.join('\n'))
+      addAlert('success', '已复制模组健康检查摘要')
     } catch {
       addAlert('error', '复制健康检查报告失败')
     }
   }
 
-  function fixDependencyOrder() {
-    const result = sortModsByDependencies(activeMods)
-    if (result.movedCount === 0) {
-      addAlert('success', '当前依赖顺序已经正确')
-      document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
-      return
-    }
-
-    reorderActiveMods(result.sortedMods)
-    document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
-    if (result.unresolvedCycleUuids.length > 0) {
-      addAlert('warning', `已调整 ${result.movedCount} 个模组位置，但仍有循环依赖需要手动检查`)
-    } else {
-      addAlert('success', `已按依赖关系调整 ${result.movedCount} 个模组位置`)
-    }
-  }
-
-  function autoFixDependenciesAndOrder() {
-    const result = autoActivateDependencies()
-    document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
-
-    if (result.missingCount > 0) {
-      addAlert('warning', `仍有 ${result.missingCount} 个依赖缺失，无法自动补全，请先安装缺失前置`)
-      openMissingMods()
-      return
-    }
-
-    if (result.unresolvedCycleCount > 0) {
-      addAlert(
-        'warning',
-        `已启用 ${result.activatedCount} 个依赖并重排顺序，但仍有循环依赖需要手动处理`,
-      )
-      return
-    }
-
-    if (result.activatedCount === 0) {
-      if (summary.dependencyOrderWarnings.length > 0) {
-        fixDependencyOrder()
-      } else {
-        addAlert('success', '当前依赖已经启用且顺序正确')
-      }
-      return
-    }
-
-    if (result.movedCount > 0) {
-      addAlert('success', `已自动启用 ${result.activatedCount} 个依赖，并按依赖关系整理当前顺序`)
-    } else {
-      addAlert('success', `已自动启用 ${result.activatedCount} 个依赖`)
-    }
-  }
-
-  function selectConflictMods(mode: 'duplicateUuid' | 'duplicateFile' | 'duplicateFolder') {
-    const uuids = Array.from(
-      new Set(
-        (mode === 'duplicateUuid'
-          ? summary.duplicateUuids
-          : mode === 'duplicateFile'
-            ? summary.duplicateFiles
-            : summary.duplicateFolders
-        ).flatMap((entry) => entry.mods.map((mod) => mod.uuid)),
-      ),
-    )
-
-    const { activeSelection, inactiveSelection } = buildSelectionByUuids({
-      activeMods,
-      inactiveMods,
-      uuids,
-    })
-
-    setSelectedActiveMods(activeSelection, activeSelection[0] ?? null)
-    setSelectedInactiveMods(inactiveSelection, inactiveSelection[0] ?? null)
-    document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
-
-    if (uuids.length === 0) {
-      addAlert('warning', '当前没有可选中的冲突模组')
-      return
-    }
-
-    closeModHealth()
-    addAlert(
-      'warning',
-      mode === 'duplicateUuid'
-        ? `已选中 ${uuids.length} 个重复 UUID 冲突模组，可直接批量删除或逐个检查`
-        : mode === 'duplicateFile'
-          ? `已选中 ${uuids.length} 个重复文件冲突模组，可直接批量删除或逐个检查`
-          : `已选中 ${uuids.length} 个重复 Folder 冲突模组，请先处理目录标识冲突后再导出`,
-      9000,
-    )
-  }
-
-  function deleteConflictMods(mode: 'duplicateUuid' | 'duplicateFile' | 'duplicateFolder') {
-    const uuids = Array.from(
-      new Set(
-        (mode === 'duplicateUuid'
-          ? summary.duplicateUuids
-          : mode === 'duplicateFile'
-            ? summary.duplicateFiles
-            : summary.duplicateFolders
-        ).flatMap((entry) => entry.mods.map((mod) => mod.uuid)),
-      ),
-    )
-
-    const conflictMods = [...activeMods, ...inactiveMods]
-      .filter((mod) => uuids.includes(mod.uuid))
-      .filter((mod) => Boolean(mod.fileName))
-      .map((mod) => ({
-        uuid: mod.uuid,
-        name: mod.name,
-        filePath: settings.modsPath ? `${settings.modsPath}\\${mod.fileName}` : mod.fileName,
-        detail:
-          mode === 'duplicateUuid'
-            ? `与其他模组共享 UUID：${mod.uuid}`
-            : mode === 'duplicateFile'
-              ? `与其他模组共享文件名：${mod.fileName}`
-              : `与其他模组共享 Folder：${mod.folder}`,
-        reason:
-          mode === 'duplicateUuid'
-            ? '重复 UUID 冲突'
-            : mode === 'duplicateFile'
-              ? '重复文件冲突'
-              : '重复 Folder 冲突',
-      }))
-
-    if (conflictMods.length === 0) {
-      addAlert('warning', '当前没有可直接删除的冲突模组文件')
-      return
-    }
-
-    closeModHealth()
-    openDeleteConfirm(conflictMods)
-    addAlert(
-      'warning',
-      mode === 'duplicateUuid'
-        ? `已准备删除 ${conflictMods.length} 个重复 UUID 冲突模组，请确认批量删除`
-        : mode === 'duplicateFile'
-          ? `已准备删除 ${conflictMods.length} 个重复文件冲突模组，请确认批量删除`
-          : `已准备删除 ${conflictMods.length} 个重复 Folder 冲突模组，请确认批量删除`,
-      9000,
-    )
-  }
-
-  function selectInvalidFolderMods() {
-    const uuids = summary.invalidFolders.map((item) => item.uuid)
-    const { activeSelection, inactiveSelection } = buildSelectionByUuids({
-      activeMods,
-      inactiveMods,
-      uuids,
-    })
-
-    setSelectedActiveMods(activeSelection, activeSelection[0] ?? null)
-    setSelectedInactiveMods(inactiveSelection, inactiveSelection[0] ?? null)
-    document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
-
-    if (uuids.length === 0) {
-      addAlert('warning', '当前没有可选中的非法 Folder 模组')
-      return
-    }
-
-    closeModHealth()
-    addAlert(
-      'warning',
-      `已选中 ${uuids.length} 个非法 Folder 模组，请先修正元数据或删除后再导出`,
-      9000,
-    )
-  }
-
-  function openUpdatesForCompatibilityRisks() {
-    const uuids = Array.from(new Set(summary.compatibilityRisks.map((item) => item.uuid)))
-    const { activeSelection, inactiveSelection } = buildSelectionByUuids({
-      activeMods,
-      inactiveMods,
-      uuids,
-    })
-
-    setSelectedActiveMods(activeSelection, activeSelection[0] ?? null)
-    setSelectedInactiveMods(inactiveSelection, inactiveSelection[0] ?? null)
-    closeModHealth()
-    setTab('updates')
-    document.dispatchEvent(
-      new CustomEvent('updates:focus-compatibility-risk', {
-        detail: {
-          uuids,
-          quickFilter: 'compatibility-risk',
-        },
-      }),
-    )
-    addAlert(
-      'warning',
-      `已切换到更新视图，可继续为 ${uuids.length} 个兼容风险模组补充来源或检查版本`,
-      9000,
-    )
-  }
-
-  function runActionItem(item: ModHealthActionItem) {
-    switch (item.action) {
-      case 'autoFixDependencies':
-        autoFixDependenciesAndOrder()
-        break
-      case 'removeBlockedMods': {
-        const result = useModStore.getState().removeModsBlockedByMissingDependencies()
-        document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
-        const followUp = describeBlockedModsFollowUp(result)
-        addAlert(followUp.level, followUp.message)
-        if (followUp.shouldOpenMissingMods) {
-          openMissingMods()
-        }
-        break
-      }
-      case 'fixDependencyOrder':
-        fixDependencyOrder()
-        break
-      case 'selectDuplicateUuid':
-        selectConflictMods('duplicateUuid')
-        break
-      case 'selectDuplicateFile':
-        selectConflictMods('duplicateFile')
-        break
-      case 'selectDuplicateFolder':
-        selectConflictMods('duplicateFolder')
-        break
-      case 'selectInvalidFolder':
-        selectInvalidFolderMods()
-        break
-      case 'deleteDuplicateUuid':
-        deleteConflictMods('duplicateUuid')
-        break
-      case 'deleteDuplicateFile':
-        deleteConflictMods('duplicateFile')
-        break
-      case 'deleteDuplicateFolder':
-        deleteConflictMods('duplicateFolder')
-        break
-      case 'openUpdatesView':
-        openUpdatesForCompatibilityRisks()
-        break
-      case 'installMissingDependencies':
-        addAlert('warning', '请先安装缺失前置，或从缺失模组面板中移除相关缺失条目后再导出', 10000)
-        openMissingMods()
-        break
-    }
-  }
-
   return (
-    <Modal title="模组健康检查" open={modHealthOpen} onClose={closeModHealth} width="max-w-3xl">
-      <div className="space-y-4 text-sm">
-        <div className="flex items-start justify-between gap-3 rounded border border-border-subtle bg-surface-2 px-3 py-2">
-          <div className="flex items-start gap-2">
-            {issueCount === 0 ? (
-              <CheckCircle2 size={17} className="mt-0.5 text-success shrink-0" />
-            ) : (
-              <AlertTriangle size={17} className="mt-0.5 text-warning shrink-0" />
-            )}
-            <div>
-              <div className="font-medium text-text">
-                {issueCount === 0
-                  ? '当前激活顺序未发现明显问题'
-                  : `发现 ${issueCount} 个需要关注的项目`}
-              </div>
-              <div className="mt-0.5 text-xs text-text-faint">
-                检查缺失依赖、循环依赖、依赖顺序、重复名称、重复 UUID、重复 Folder、非法
-                Folder、Script Extender 需求和 Overrides。
-              </div>
-              {summary.circularDependencies.length > 0 && (
-                <div className="mt-1 text-xs text-warning">
-                  当前存在循环依赖，自动修复按钮会保持禁用；请先手动处理循环链路。
-                </div>
+    <Modal
+      title="模组健康检查与深层冲突透视"
+      description="全方位扫描前置依赖拓扑、元数据重复、Patch 7/8 ModFixer 废弃风险及 .pak 内部文件覆盖"
+      open={modHealthOpen}
+      onClose={closeModHealth}
+      width="max-w-4xl"
+      footer={
+        <div className="flex w-full flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" variant="primary" onClick={handleSmartSort}>
+              <Sparkles className="size-3.5" /> 智能一键排序 (551 社区规则 + 拓扑)
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={handleAutoFixOrder}
+              disabled={Boolean(health && health.summary.circularDependencies.length > 0)}
+            >
+              自动补齐并修复依赖顺序
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => void handleDeepScanPakConflicts()}
+              disabled={pakConflictsScanning}
+            >
+              {pakConflictsScanning ? (
+                <Loader2 className="size-3.5 animate-spin" />
+              ) : (
+                <FileSearch className="size-3.5" />
               )}
-            </div>
+              {pakConflictsScanning ? '正在扫描 PAK...' : '深度扫描 .pak 内部覆盖'}
+            </Button>
           </div>
-          <div className="flex items-center gap-2 shrink-0">
-            {(summary.inactiveDependencies.length > 0 ||
-              summary.dependencyOrderWarnings.length > 0) && (
-              <Button
-                size="sm"
-                variant="primary"
-                onClick={autoFixDependenciesAndOrder}
-                disabled={summary.circularDependencies.length > 0}
-              >
-                <Puzzle size={13} />
-                自动修复依赖
-              </Button>
-            )}
-            {summary.duplicateFiles.length > 0 && (
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => selectConflictMods('duplicateFile')}
-                >
-                  <MousePointerSquareDashed size={13} />
-                  选中重复文件
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => deleteConflictMods('duplicateFile')}
-                >
-                  直接删除冲突
-                </Button>
-              </div>
-            )}
-            {summary.duplicateFolders.length > 0 && (
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => selectConflictMods('duplicateFolder')}
-                >
-                  <MousePointerSquareDashed size={13} />
-                  选中重复 Folder
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => deleteConflictMods('duplicateFolder')}
-                >
-                  直接删除冲突
-                </Button>
-              </div>
-            )}
-            {summary.duplicateUuids.length > 0 && (
-              <div className="flex items-center gap-2">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  onClick={() => selectConflictMods('duplicateUuid')}
-                >
-                  <MousePointerSquareDashed size={13} />
-                  选中重复 UUID
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => deleteConflictMods('duplicateUuid')}
-                >
-                  直接删除冲突
-                </Button>
-              </div>
-            )}
-            {summary.dependencyOrderWarnings.length > 0 && (
-              <Button
-                size="sm"
-                variant="secondary"
-                onClick={fixDependencyOrder}
-                disabled={summary.circularDependencies.length > 0}
-              >
-                <GitCompareArrows size={13} />
-                修复顺序
-              </Button>
-            )}
-            <Button size="sm" variant="secondary" onClick={copyReport}>
-              <Copy size={13} />
-              复制报告
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" onClick={() => void copyHealthReport()}>
+              <Copy className="size-3.5" /> 复制摘要
+            </Button>
+            <Button size="sm" variant="primary" onClick={closeModHealth}>
+              关闭
             </Button>
           </div>
         </div>
+      }
+    >
+      {health && (
+        <div className="space-y-4">
+          <Alert
+            variant={
+              health.issueCount === 0 && health.obsoleteModFixerMods.length === 0
+                ? 'success'
+                : health.summary.missingDependencies.length > 0 ||
+                    health.summary.duplicateUuids.length > 0
+                  ? 'destructive'
+                  : 'warning'
+            }
+          >
+            {health.issueCount === 0 && health.obsoleteModFixerMods.length === 0 ? (
+              <CheckCircle2 className="size-4" />
+            ) : (
+              <AlertTriangle className="size-4" />
+            )}
+            <AlertTitle>
+              {health.issueCount === 0 && health.obsoleteModFixerMods.length === 0
+                ? '当前激活顺序健康度极佳，未检测到阻断性问题'
+                : `共发现 ${health.issueCount} 项加载顺序或元数据风险${
+                    health.obsoleteModFixerMods.length > 0
+                      ? `，以及 ${health.obsoleteModFixerMods.length} 个 Patch 7+ 废弃 ModFixer 风险包`
+                      : ''
+                  }`}
+            </AlertTitle>
+            <AlertDescription>
+              已激活模组 {activeMods.length} 个 · 需要脚本扩展器 (SE) {health.summary.modsRequiringScriptExtender.length} 个 · 覆盖模组 {health.summary.forceLoadedActive.length} 个
+            </AlertDescription>
+          </Alert>
 
-        <div className="grid grid-cols-2 lg:grid-cols-3 gap-2">
-          <HealthTile
-            label="缺失依赖"
-            value={summary.missingDependencies.length}
-            tone={summary.missingDependencies.length > 0 ? 'warning' : 'ok'}
-          />
-          <HealthTile
-            label="未启用依赖"
-            value={summary.inactiveDependencies.length}
-            tone={summary.inactiveDependencies.length > 0 ? 'info' : 'ok'}
-          />
-          <HealthTile
-            label="顺序警告"
-            value={summary.dependencyOrderWarnings.length}
-            tone={summary.dependencyOrderWarnings.length > 0 ? 'warning' : 'ok'}
-          />
-          <HealthTile
-            label="循环依赖"
-            value={summary.circularDependencies.length}
-            tone={summary.circularDependencies.length > 0 ? 'danger' : 'ok'}
-          />
-          <HealthTile
-            label="重复名称"
-            value={summary.duplicateNames.length}
-            tone={summary.duplicateNames.length > 0 ? 'warning' : 'ok'}
-          />
-          <HealthTile
-            label="重复 UUID"
-            value={summary.duplicateUuids.length}
-            tone={summary.duplicateUuids.length > 0 ? 'danger' : 'ok'}
-          />
-          <HealthTile
-            label="重复文件"
-            value={summary.duplicateFiles.length}
-            tone={summary.duplicateFiles.length > 0 ? 'danger' : 'ok'}
-          />
-          <HealthTile
-            label="重复 Folder"
-            value={summary.duplicateFolders.length}
-            tone={summary.duplicateFolders.length > 0 ? 'danger' : 'ok'}
-          />
-          <HealthTile
-            label="非法 Folder"
-            value={summary.invalidFolders.length}
-            tone={summary.invalidFolders.length > 0 ? 'warning' : 'ok'}
-          />
-          <HealthTile
-            label="兼容风险"
-            value={summary.compatibilityRisks.length}
-            tone={summary.compatibilityRisks.length > 0 ? 'warning' : 'ok'}
-          />
-          <HealthTile
-            label="需要 SE"
-            value={summary.modsRequiringScriptExtender.length}
-            tone={summary.modsRequiringScriptExtender.length > 0 ? 'info' : 'ok'}
-          />
-          <HealthTile
-            label="Overrides"
-            value={summary.forceLoadedActive.length}
-            tone={summary.forceLoadedActive.length > 0 ? 'info' : 'ok'}
-          />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            <KpiCard
+              label="缺失 / 未激活依赖"
+              value={
+                health.summary.missingDependencies.length +
+                health.summary.inactiveDependencies.length
+              }
+              tone={
+                health.summary.missingDependencies.length > 0
+                  ? 'error'
+                  : health.summary.inactiveDependencies.length > 0
+                    ? 'warning'
+                    : 'success'
+              }
+            />
+            <KpiCard
+              label="依赖顺序倒置 / 环路"
+              value={
+                health.summary.dependencyOrderWarnings.length +
+                health.summary.circularDependencies.length
+              }
+              tone={
+                health.summary.circularDependencies.length > 0
+                  ? 'error'
+                  : health.summary.dependencyOrderWarnings.length > 0
+                    ? 'warning'
+                    : 'success'
+              }
+            />
+            <KpiCard
+              label="重复 UUID / 文件 / 目录"
+              value={
+                health.summary.duplicateUuids.length +
+                health.summary.duplicateFiles.length +
+                health.summary.duplicateFolders.length
+              }
+              tone={
+                health.summary.duplicateUuids.length + health.summary.duplicateFolders.length > 0
+                  ? 'error'
+                  : 'success'
+              }
+            />
+            <KpiCard
+              label="PAK 内部虚拟路径覆盖"
+              value={pakConflictsResult ? pakConflictsResult.conflictFileCount : '未扫描'}
+              tone={
+                !pakConflictsResult
+                  ? 'default'
+                  : pakConflictsResult.conflictFileCount > 0
+                    ? 'warning'
+                    : 'success'
+              }
+            />
+          </div>
+
+          <Tabs defaultValue="actions">
+            <TabsList className="w-full justify-start overflow-x-auto">
+              <TabsTrigger value="actions">
+                修复建议 ({health.actionItems.length})
+              </TabsTrigger>
+              <TabsTrigger value="dependencies">
+                依赖与拓扑 (
+                {health.summary.missingDependencies.length +
+                  health.summary.inactiveDependencies.length +
+                  health.summary.dependencyOrderWarnings.length +
+                  health.summary.circularDependencies.length}
+                )
+              </TabsTrigger>
+              <TabsTrigger value="conflicts">
+                重复与 PAK 内部冲突 (
+                {health.summary.duplicateUuids.length +
+                  health.summary.duplicateFiles.length +
+                  health.summary.duplicateFolders.length +
+                  (pakConflictsResult?.conflictFileCount ?? 0)}
+                )
+              </TabsTrigger>
+              <TabsTrigger value="compat">
+                Patch 7/8 兼容与 SE (
+                {health.obsoleteModFixerMods.length +
+                  health.summary.compatibilityRisks.length +
+                  health.summary.modsRequiringScriptExtender.length}
+                )
+              </TabsTrigger>
+            </TabsList>
+
+            <TabsContent value="actions">
+              <ScrollArea className="h-72 rounded-lg border border-border bg-muted/20 p-3">
+                {health.actionItems.length === 0 ? (
+                  <div className="flex h-56 items-center justify-center text-xs text-muted-foreground">
+                    当前无待执行的健康修复动作
+                  </div>
+                ) : (
+                  <div className="space-y-2.5">
+                    {health.actionItems.map((item) => (
+                      <Card key={item.key} className="p-3 gap-1.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-semibold text-foreground">
+                              {item.title}
+                            </span>
+                            <Badge variant={item.blocking ? 'error' : 'warning'}>
+                              {item.count} 项
+                            </Badge>
+                          </div>
+                          {item.actionLabel && (
+                            <Button
+                              size="xs"
+                              variant={item.blocking ? 'primary' : 'secondary'}
+                              onClick={() => handleActionItem(item)}
+                            >
+                              {item.actionLabel}
+                            </Button>
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">{item.description}</p>
+                      </Card>
+                    ))}
+                  </div>
+                )}
+              </ScrollArea>
+            </TabsContent>
+
+            <TabsContent value="dependencies">
+              <ScrollArea className="h-72 rounded-lg border border-border bg-muted/20 p-3">
+                <div className="space-y-2.5">
+                  {health.summary.circularDependencies.map((c, idx) => (
+                    <Card key={`cycle-${idx}`} className="border-destructive/40 bg-destructive/5 p-3 gap-1">
+                      <div className="flex items-center justify-between">
+                        <span className="text-xs font-semibold text-destructive">循环依赖环路</span>
+                        <Badge variant="error">阻断自动拓扑</Badge>
+                      </div>
+                      <div className="text-xs text-foreground">{c.names.join(' → ')}</div>
+                    </Card>
+                  ))}
+                  {health.summary.missingDependencies.map((m) => (
+                    <Card key={`miss-${m.mod.uuid}-${m.dependencyUuid}`} className="p-3 gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-foreground">{m.mod.name}</span>
+                        <Badge variant="error">缺失外部依赖</Badge>
+                      </div>
+                      <div className="font-mono text-[11px] text-muted-foreground">
+                        缺少前置 UUID: {m.dependencyUuid}
+                      </div>
+                    </Card>
+                  ))}
+                  {health.summary.inactiveDependencies.map((m) => (
+                    <Card key={`inact-${m.mod.uuid}-${m.dependency.uuid}`} className="p-3 gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-foreground">
+                          {m.mod.name} → 需要激活「{m.dependency.name}」
+                        </span>
+                        <Badge variant="warning">本地未激活</Badge>
+                      </div>
+                    </Card>
+                  ))}
+                  {health.summary.dependencyOrderWarnings.map((w) => (
+                    <Card key={`ord-${w.mod.uuid}-${w.dependency.uuid}`} className="p-3 gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-semibold text-foreground">
+                          {w.mod.name} (#{w.modIndex + 1}) 排在了前置 {w.dependency.name} (#
+                          {w.dependencyIndex + 1}) 之前
+                        </span>
+                        <Badge variant="warning">顺序倒置</Badge>
+                      </div>
+                    </Card>
+                  ))}
+                  {health.summary.circularDependencies.length === 0 &&
+                    health.summary.missingDependencies.length === 0 &&
+                    health.summary.inactiveDependencies.length === 0 &&
+                    health.summary.dependencyOrderWarnings.length === 0 && (
+                      <div className="flex h-56 items-center justify-center text-xs text-muted-foreground">
+                        所有前置依赖均已就绪且拓扑顺序完全正确
+                      </div>
+                    )}
+                </div>
+              </ScrollArea>
+            </TabsContent>
+
+            <TabsContent value="conflicts">
+              <ScrollArea className="h-72 rounded-lg border border-border bg-muted/20 p-3">
+                <div className="space-y-2.5">
+                  {health.summary.duplicateUuids.map((dup) => (
+                    <Card key={`dupuuid-${dup.uuid}`} className="border-destructive/35 p-3 gap-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-mono text-xs font-semibold text-foreground">
+                          重复 UUID: {dup.uuid}
+                        </span>
+                        <div className="flex gap-1.5">
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() => selectModsInWorkspace(dup.mods.map((m) => m.uuid))}
+                          >
+                            定位模组
+                          </Button>
+                          {settings.modsPath && dup.mods.length > 1 && (
+                            <Button
+                              size="xs"
+                              variant="danger"
+                              onClick={() => {
+                                const extras = dup.mods
+                                  .slice(1)
+                                  .filter((m) => m.fileName && !m.isEditorMod)
+                                  .map((m) => ({
+                                    uuid: m.uuid,
+                                    name: m.name,
+                                    filePath: m.filePath || joinPathSafe(settings.modsPath, m.fileName),
+                                    reason: '重复 UUID 冲突副本',
+                                  }))
+                                if (extras.length > 0) openDeleteConfirm(extras)
+                              }}
+                            >
+                              <Trash2 className="size-3" /> 清理多余副本
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-xs text-muted-foreground">
+                        涉及文件：{dup.mods.map((m) => `${m.name} (${m.fileName})`).join('、')}
+                      </div>
+                    </Card>
+                  ))}
+
+                  {pakConflictsResult && pakConflictsResult.conflicts.length > 0 && (
+                    <div className="space-y-2 pt-1">
+                      <div className="flex items-center justify-between text-xs font-semibold text-foreground">
+                        <span className="flex items-center gap-1.5">
+                          <Layers className="size-3.5 text-primary" /> .pak 内部虚拟文件覆盖明细（后加载者胜出）
+                        </span>
+                        <Badge variant="info">
+                          展示前 {pakConflictsResult.conflicts.length} 项
+                        </Badge>
+                      </div>
+                      {pakConflictsResult.conflicts.slice(0, 120).map((c) => (
+                        <Card key={c.virtualPath} className="p-2.5 gap-1">
+                          <div className="font-mono text-[11px] font-medium text-foreground break-all">
+                            {c.virtualPath}
+                          </div>
+                          <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-muted-foreground">
+                            <span>冲突包：{c.pakFileNames.join(' → ')}</span>
+                            <Badge variant="success">最终生效：{c.winnerPakFileName}</Badge>
+                          </div>
+                        </Card>
+                      ))}
+                    </div>
+                  )}
+
+                  {health.summary.duplicateUuids.length === 0 &&
+                    health.summary.duplicateFiles.length === 0 &&
+                    health.summary.duplicateFolders.length === 0 &&
+                    (!pakConflictsResult || pakConflictsResult.conflicts.length === 0) && (
+                      <div className="flex h-56 flex-col items-center justify-center gap-2 text-xs text-muted-foreground">
+                        <span>未发现重复 UUID / 文件名 / 目录冲突</span>
+                        {!pakConflictsResult && (
+                          <Button
+                            size="xs"
+                            variant="outline"
+                            onClick={() => void handleDeepScanPakConflicts()}
+                          >
+                            点击扫描 .pak 内部资源文件覆盖关系
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                </div>
+              </ScrollArea>
+            </TabsContent>
+
+            <TabsContent value="compat">
+              <ScrollArea className="h-72 rounded-lg border border-border bg-muted/20 p-3">
+                <div className="space-y-2.5">
+                  {health.obsoleteModFixerMods.map((mod) => (
+                    <Card
+                      key={`mf-${mod.uuid}`}
+                      className="border-warning/45 bg-warning/8 p-3 gap-1"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-semibold text-foreground">
+                          <ShieldAlert className="size-3.5 text-warning" />
+                          {mod.name}
+                        </span>
+                        <Badge variant="warning">Patch 7/8 废弃 ModFixer 警告</Badge>
+                      </div>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        检测到内嵌 ForceRecompile.txt 或 NRD_KillStory。《博德之门 3》Patch 7+ 已原生支持剧情重编译，独立 ModFixer 建议停用移除，内嵌旧版建议检查作者更新。
+                      </p>
+                    </Card>
+                  ))}
+
+                  {health.summary.modsRequiringScriptExtender.map((mod) => (
+                    <Card key={`se-${mod.uuid}`} className="p-2.5 gap-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-medium text-foreground">{mod.name}</span>
+                        <Badge variant="info">需要脚本扩展器 (BG3SE)</Badge>
+                      </div>
+                    </Card>
+                  ))}
+
+                  {health.obsoleteModFixerMods.length === 0 &&
+                    health.summary.modsRequiringScriptExtender.length === 0 &&
+                    health.summary.compatibilityRisks.length === 0 && (
+                      <div className="flex h-56 items-center justify-center text-xs text-muted-foreground">
+                        未检测到特殊脚本扩展器依赖或 ModFixer 遗留风险
+                      </div>
+                    )}
+                </div>
+              </ScrollArea>
+            </TabsContent>
+          </Tabs>
         </div>
-
-        <HealthSection
-          icon={<AlertTriangle size={14} />}
-          title="建议优先处理"
-          empty="当前没有必须优先处理的修复建议。"
-          items={actionItems.map((item) => ({
-            key: item.key,
-            title: item.title,
-            detail: item.detail,
-            badge:
-              item.tone === 'danger'
-                ? '优先处理'
-                : item.tone === 'warning'
-                  ? '建议处理'
-                  : '可一键处理',
-            tone: item.tone,
-            actionLabel: resolveActionLabel(item.action),
-            onAction: () => runActionItem(item),
-          }))}
-        />
-
-        <HealthSection
-          icon={<Puzzle size={14} />}
-          title="缺失依赖"
-          empty="未发现缺失依赖。"
-          items={summary.missingDependencies.map((item) => ({
-            key: `${item.sourceModUuid}:${item.dependencyUuid}`,
-            title: item.sourceModName,
-            detail: `缺少依赖 ${item.dependencyUuid}`,
-            badge: '阻断导出',
-          }))}
-        />
-
-        <HealthSection
-          icon={<Puzzle size={14} />}
-          title="已安装但未启用的依赖"
-          empty="未发现已安装但未启用的依赖。"
-          items={summary.inactiveDependencies.map((item) => ({
-            key: `${item.sourceModUuid}:${item.dependencyUuid}`,
-            title: item.sourceModName,
-            detail: `依赖 ${item.dependencyName} 已安装，但当前未启用`,
-            badge: '可自动修复',
-          }))}
-        />
-
-        <HealthSection
-          icon={<GitCompareArrows size={14} />}
-          title="依赖顺序"
-          empty="激活列表中依赖顺序看起来正常。"
-          items={summary.dependencyOrderWarnings.map((item) => ({
-            key: `${item.modUuid}:${item.dependencyUuid}`,
-            title: item.modName,
-            detail: `依赖 ${item.dependencyName}，但依赖排在它后面`,
-            badge: '建议调整',
-          }))}
-        />
-
-        <HealthSection
-          icon={<RotateCcw size={14} />}
-          title="循环依赖"
-          empty="未发现激活模组之间的循环依赖。"
-          items={summary.circularDependencies.map((item, index) => ({
-            key: `${index}:${item.modUuids.join(':')}`,
-            title: `循环 ${index + 1}`,
-            detail: item.modUuids.join(' -> '),
-            badge: '需检查',
-          }))}
-        />
-
-        <HealthSection
-          icon={<ShieldAlert size={14} />}
-          title="重复名称 / 重复 UUID / 重复文件 / 重复 Folder / 非法 Folder / 兼容风险 / Script Extender / Overrides"
-          empty="未发现重复名称、重复 UUID、重复文件、重复 Folder、非法 Folder、兼容风险、Script Extender 提示或 Overrides 项。"
-          items={[
-            ...summary.duplicateNames.map((item) => ({
-              key: `duplicate:${item.normalizedName}`,
-              title: `重复名称：${item.mods[0]?.name ?? item.normalizedName}`,
-              detail: item.mods.map((mod) => `${mod.name} (${mod.uuid})`).join('；'),
-              badge: '易混淆',
-            })),
-            ...summary.duplicateUuids.map((item) => ({
-              key: `duplicate-uuid:${item.normalizedUuid}`,
-              title: `重复 UUID：${item.mods[0]?.uuid ?? item.normalizedUuid}`,
-              detail: `${item.mods.map((mod) => `${mod.name} (${mod.fileName || mod.uuid})`).join('；')}。可用右上角“选中重复 UUID”直接批量处理。`,
-              badge: '阻断项',
-            })),
-            ...summary.duplicateFiles.map((item) => ({
-              key: `duplicate-file:${item.normalizedFileName}`,
-              title: `重复文件：${item.mods[0]?.fileName ?? item.normalizedFileName}`,
-              detail: `${item.mods.map((mod) => `${mod.name} (${mod.folder || mod.uuid})`).join('；')}。可用右上角“选中重复文件”直接批量处理。`,
-              badge: '部署冲突',
-            })),
-            ...summary.duplicateFolders.map((item) => ({
-              key: `duplicate-folder:${item.normalizedFolder}`,
-              title: `重复 Folder：${item.mods[0]?.folder ?? item.normalizedFolder}`,
-              detail: `${item.mods.map((mod) => `${mod.name} (${mod.folder || mod.uuid})`).join('；')}。这些模组会在导出时共用同一个 Folder 标识，建议只保留一份。`,
-              badge: '导出冲突',
-              tone: 'danger' as const,
-            })),
-            ...summary.invalidFolders.map((item) => ({
-              key: `invalid-folder:${item.uuid}`,
-              title: `非法 Folder：${item.name}`,
-              detail: `${item.folder}。Folder 不应包含路径分隔符，否则写入 modsettings 时容易形成错误条目。`,
-              badge: '需修正',
-              tone: 'warning' as const,
-              actionLabel: '选中模组',
-              onAction: () => selectInvalidFolderMods(),
-            })),
-            ...summary.compatibilityRisks.map((item) => ({
-              key: `compatibility-risk:${item.uuid}:${item.reason}`,
-              title: `兼容风险：${item.name}`,
-              detail: describeCompatibilityRisk(item.reason),
-              badge: '建议检查',
-              tone: 'warning' as const,
-            })),
-            ...summary.modsRequiringScriptExtender.map((mod) => ({
-              key: `se:${mod.uuid}`,
-              title: mod.name,
-              detail: `${mod.osirisModStatus === 'MODFIXER' ? 'Mod Fixer' : 'Scripts'} 需要 Script Extender 支持`,
-              badge: '需要 SE',
-            })),
-            ...summary.forceLoadedActive.map((mod) => ({
-              key: `override:${mod.uuid}`,
-              title: mod.name,
-              detail: '这是 Overrides / Force-loaded 模组，通常不写入普通加载顺序',
-              badge: 'Override',
-            })),
-          ]}
-        />
-
-        <div className="flex justify-end">
-          <Button size="sm" variant="primary" onClick={closeModHealth}>
-            关闭
-          </Button>
-        </div>
-      </div>
+      )}
     </Modal>
   )
 }
 
-function HealthTile({
+function KpiCard({
   label,
   value,
   tone,
 }: {
   label: string
-  value: number
-  tone: 'ok' | 'info' | 'warning' | 'danger'
+  value: number | string
+  tone: 'default' | 'success' | 'warning' | 'error'
 }) {
-  const toneClass = {
-    ok: 'text-success',
-    info: 'text-info',
-    warning: 'text-warning',
-    danger: 'text-danger',
-  }[tone]
-
+  const valueColor =
+    tone === 'error'
+      ? 'text-destructive'
+      : tone === 'warning'
+        ? 'text-warning'
+        : tone === 'success'
+          ? 'text-success'
+          : 'text-foreground'
   return (
-    <div className="rounded border border-border-subtle bg-bg px-3 py-2">
-      <div className="text-xs text-text-faint">{label}</div>
-      <div className={`mt-1 text-lg font-medium ${toneClass}`}>{value}</div>
+    <div className="rounded-lg border border-border bg-card px-3.5 py-2.5">
+      <div className="text-[11px] text-muted-foreground truncate">{label}</div>
+      <div className={`mt-1 font-mono text-lg font-bold tabular-nums ${valueColor}`}>{value}</div>
     </div>
   )
-}
-
-function HealthSection({
-  icon,
-  title,
-  empty,
-  items,
-}: {
-  icon: React.ReactNode
-  title: string
-  empty: string
-  items: Array<{
-    key: string
-    title: string
-    detail: string
-    badge: string
-    tone?: 'info' | 'warning' | 'danger'
-    actionLabel?: string
-    onAction?: () => void
-  }>
-}) {
-  return (
-    <section className="rounded border border-border-subtle">
-      <div className="flex items-center gap-2 border-b border-border-subtle bg-bg px-3 py-2 text-xs font-medium text-text-muted">
-        {icon}
-        {title}
-      </div>
-      {items.length === 0 ? (
-        <div className="px-3 py-3 text-xs text-text-faint">{empty}</div>
-      ) : (
-        <div className="max-h-44 overflow-y-auto divide-y divide-border-subtle">
-          {items.map((item) => (
-            <div key={item.key} className="px-3 py-2">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="truncate text-sm text-text">{item.title}</span>
-                  <Badge
-                    variant={
-                      item.tone === 'danger' ? 'error' : item.tone === 'info' ? 'info' : 'warning'
-                    }
-                  >
-                    {item.badge}
-                  </Badge>
-                </div>
-                {item.onAction && item.actionLabel && (
-                  <Button size="sm" variant="ghost" onClick={item.onAction}>
-                    {item.actionLabel}
-                  </Button>
-                )}
-              </div>
-              <div className="mt-1 text-xs text-text-faint break-all">{item.detail}</div>
-            </div>
-          ))}
-        </div>
-      )}
-    </section>
-  )
-}
-
-function resolveActionLabel(action: ModHealthActionItem['action']) {
-  switch (action) {
-    case 'autoFixDependencies':
-      return '自动修复'
-    case 'removeBlockedMods':
-      return '移除阻断项'
-    case 'fixDependencyOrder':
-      return '修复顺序'
-    case 'selectDuplicateUuid':
-    case 'selectDuplicateFile':
-    case 'selectDuplicateFolder':
-      return '选中冲突'
-    case 'selectInvalidFolder':
-      return '选中模组'
-    case 'deleteDuplicateUuid':
-    case 'deleteDuplicateFile':
-    case 'deleteDuplicateFolder':
-      return '直接删除'
-    case 'openUpdatesView':
-      return '打开更新'
-    case 'installMissingDependencies':
-      return '查看说明'
-  }
-}
-
-function describeCompatibilityRisk(
-  reason: ModHealthSummary['compatibilityRisks'][number]['reason'],
-) {
-  switch (reason) {
-    case 'extender-unbound':
-      return '该模组依赖 Script Extender，但当前没有绑定 Steam Workshop 或 Nexus 来源；后续确认更新、排查脚本兼容性时会更困难。'
-    case 'extender-missing-version':
-      return '该模组依赖 Script Extender，但当前没有可靠版本号；当游戏更新后，判断它是否仍兼容会更困难。'
-    case 'source-bound-missing-version':
-      return '该模组已经绑定来源，但当前没有版本号；后续核对更新结果或比对玩家环境时缺少关键依据。'
-  }
-}
-
-function formatHealthReport(summary: ModHealthSummary) {
-  const lines = [
-    'BG3 Mod Manager 健康检查报告',
-    '',
-    `缺失依赖: ${summary.missingDependencies.length}`,
-    ...summary.missingDependencies.map(
-      (item) => `- ${item.sourceModName} 缺少 ${item.dependencyUuid}`,
-    ),
-    '',
-    `未启用依赖: ${summary.inactiveDependencies.length}`,
-    ...summary.inactiveDependencies.map(
-      (item) => `- ${item.sourceModName} 需要 ${item.dependencyName}，但该依赖当前未启用`,
-    ),
-    '',
-    `依赖顺序警告: ${summary.dependencyOrderWarnings.length}`,
-    ...summary.dependencyOrderWarnings.map(
-      (item) => `- ${item.modName} 依赖 ${item.dependencyName}，但依赖排在后面`,
-    ),
-    '',
-    `循环依赖: ${summary.circularDependencies.length}`,
-    ...summary.circularDependencies.map(
-      (item, index) => `- 循环 ${index + 1}: ${item.modUuids.join(' -> ')}`,
-    ),
-    '',
-    `重复名称: ${summary.duplicateNames.length}`,
-    ...summary.duplicateNames.map(
-      (item) => `- ${item.mods.map((mod) => `${mod.name} (${mod.uuid})`).join('；')}`,
-    ),
-    '',
-    `重复 UUID: ${summary.duplicateUuids.length}`,
-    ...summary.duplicateUuids.map(
-      (item) =>
-        `- ${item.mods.map((mod) => `${mod.name} (${mod.fileName || mod.uuid})`).join('；')}`,
-    ),
-    '',
-    `重复文件: ${summary.duplicateFiles.length}`,
-    ...summary.duplicateFiles.map(
-      (item) =>
-        `- ${item.mods.map((mod) => `${mod.name} (${mod.fileName} / ${mod.folder || mod.uuid})`).join('；')}`,
-    ),
-    '',
-    `重复 Folder: ${summary.duplicateFolders.length}`,
-    ...summary.duplicateFolders.map(
-      (item) => `- ${item.mods.map((mod) => `${mod.name} (${mod.folder || mod.uuid})`).join('；')}`,
-    ),
-    '',
-    `非法 Folder: ${summary.invalidFolders.length}`,
-    ...summary.invalidFolders.map((item) => `- ${item.name} (${item.folder})`),
-    '',
-    `兼容风险: ${summary.compatibilityRisks.length}`,
-    ...summary.compatibilityRisks.map(
-      (item) => `- ${item.name}: ${describeCompatibilityRisk(item.reason)}`,
-    ),
-    '',
-    `需要 Script Extender: ${summary.modsRequiringScriptExtender.length}`,
-    ...summary.modsRequiringScriptExtender.map(
-      (mod) => `- ${mod.name} (${mod.osirisModStatus ?? 'UNKNOWN'})`,
-    ),
-    '',
-    `Overrides: ${summary.forceLoadedActive.length}`,
-    ...summary.forceLoadedActive.map((mod) => `- ${mod.name}`),
-  ]
-
-  return lines.join('\n')
 }

@@ -1,591 +1,476 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { CheckCircle2, Download, FileJson, FolderOpen, Loader2, RefreshCw, ShieldAlert } from 'lucide-react'
+import { open } from '@tauri-apps/plugin-dialog'
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from '@/components/ui/accordion'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Download,
-  FileJson,
-  Search,
-  XCircle,
-} from 'lucide-react'
-import { Button, Input } from '../common'
-import { settingsApi } from '../../api/tauri-api'
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select'
+import { Switch } from '@/components/ui/switch'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { SettingItem } from './GeneralSettings'
 import { useSettingsStore } from '../../stores/settingsStore'
+import { useUIStore } from '../../stores/uiStore'
+import { settingsApi } from '../../api/tauri-api'
 import type {
-  ScriptExtenderConfigExportResult,
-  ScriptExtenderInstallResult,
+  ExtenderUpdateChannel,
   ScriptExtenderInstallStatus,
   ScriptExtenderUpdateVersionInfo,
-  ScriptExtenderSettings,
-  ScriptExtenderUpdaterSettings,
 } from '../../types'
-
-function Toggle({ value, onChange }: { value: boolean; onChange: (v: boolean) => void }) {
-  return (
-    <button
-      onClick={() => onChange(!value)}
-      className={`relative w-10 h-5 rounded-full transition-colors flex-shrink-0 ${value ? 'bg-accent' : 'bg-surface-2'}`}
-    >
-      <div
-        className={`absolute top-0.5 w-4 h-4 bg-white rounded-full transition-transform ${value ? 'translate-x-5' : 'translate-x-0.5'}`}
-      />
-    </button>
-  )
-}
-
-function SettingRow({
-  label,
-  desc,
-  children,
-}: {
-  label: string
-  desc?: string
-  children: React.ReactNode
-}) {
-  return (
-    <div className="flex items-center justify-between py-2 border-b border-border-subtle">
-      <div className="flex-1 mr-4">
-        <div className="text-sm text-text">{label}</div>
-        {desc && <div className="text-xs text-text-faint mt-0.5">{desc}</div>}
-      </div>
-      {children}
-    </div>
-  )
-}
-
-function Section({
-  title,
-  children,
-  defaultOpen = false,
-}: {
-  title: string
-  children: React.ReactNode
-  defaultOpen?: boolean
-}) {
-  const [open, setOpen] = useState(defaultOpen)
-  return (
-    <div className="border border-border-subtle rounded">
-      <button
-        className="w-full flex items-center justify-between px-3 py-2 text-sm text-text hover:bg-surface-2 transition-colors"
-        onClick={() => setOpen((o) => !o)}
-      >
-        {title}
-        {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
-      </button>
-      {open && <div className="px-3 pb-2 space-y-0">{children}</div>}
-    </div>
-  )
-}
 
 export function ExtenderSettings() {
   const { settings, currentProfilePath, saveExtender } = useSettingsStore()
+  const { addAlert } = useUIStore()
   const ext = settings.extenderSettings
-  const [installStatus, setInstallStatus] = useState<ScriptExtenderInstallStatus | null>(null)
-  const [lastInstall, setLastInstall] = useState<ScriptExtenderInstallResult | null>(null)
-  const [lastExport, setLastExport] = useState<ScriptExtenderConfigExportResult | null>(null)
-  const [busyAction, setBusyAction] = useState<'check' | 'install' | 'export' | null>(null)
-  const [operationError, setOperationError] = useState('')
 
-  const se = (partial: Partial<ScriptExtenderSettings>) => saveExtender(partial)
-  const canUseGamePath = Boolean(settings.gameExecutablePath || settings.gameDataPath)
+  const [status, setStatus] = useState<ScriptExtenderInstallStatus | null>(null)
+  const [busy, setBusy] = useState<'check' | 'install' | 'export' | null>(null)
 
-  const checkInstall = async () => {
-    setBusyAction('check')
-    setOperationError('')
-    setLastInstall(null)
+  const canUseGamePath = Boolean(settings.gameExecutablePath.trim() || settings.gameDataPath.trim())
+
+  async function runCheck(silent = false) {
+    if (!canUseGamePath) return
+    setBusy('check')
     try {
-      const status = await settingsApi.checkScriptExtenderInstallation(
+      const res = await settingsApi.checkScriptExtenderInstallation(
         settings.gameExecutablePath,
         settings.gameDataPath || undefined,
       )
-      setInstallStatus(status)
-    } catch (error) {
-      setOperationError(error instanceof Error ? error.message : String(error))
+      setStatus(res)
+      if (!silent) addAlert(res.installed ? 'success' : 'info', res.message)
+    } catch (err) {
+      if (!silent)
+        addAlert('error', `检测失败：${err instanceof Error ? err.message : String(err)}`)
     } finally {
-      setBusyAction(null)
+      setBusy(null)
     }
   }
 
-  const installExtender = async () => {
-    setBusyAction('install')
-    setOperationError('')
-    setLastInstall(null)
+  useEffect(() => {
+    void runCheck(true)
+  }, [settings.gameExecutablePath, settings.gameDataPath])
+
+  async function handleInstall() {
+    setBusy('install')
     try {
-      const result = await settingsApi.installScriptExtender(
+      const res = await settingsApi.installScriptExtender(
         settings.gameExecutablePath,
         settings.gameDataPath || undefined,
       )
-      setLastInstall(result)
-      setInstallStatus({
-        installed: result.installed,
-        binPath: result.binPath,
-        installedPath: result.installedPath,
-        detectedFiles: [result.installedPath],
-        message: result.message,
-      })
-    } catch (error) {
-      setOperationError(error instanceof Error ? error.message : String(error))
+      addAlert('success', `${res.message} (${res.releaseTag})`)
+      await runCheck(true)
+    } catch (err) {
+      addAlert('error', `安装 Script Extender 失败：${err instanceof Error ? err.message : String(err)}`)
     } finally {
-      setBusyAction(null)
+      setBusy(null)
     }
   }
 
-  const exportConfig = async () => {
-    setBusyAction('export')
-    setOperationError('')
-    setLastExport(null)
+  async function handleExportConfig() {
+    setBusy('export')
     try {
-      const result = await settingsApi.exportScriptExtenderConfig(
+      const res = await settingsApi.exportScriptExtenderConfig(
         settings.gameExecutablePath,
         settings.gameDataPath || undefined,
         currentProfilePath || undefined,
         ext,
         settings.extenderUpdaterSettings,
       )
-      setLastExport(result)
-    } catch (error) {
-      setOperationError(error instanceof Error ? error.message : String(error))
+      addAlert('success', res.message)
+    } catch (err) {
+      addAlert('error', `导出配置失败：${err instanceof Error ? err.message : String(err)}`)
     } finally {
-      setBusyAction(null)
+      setBusy(null)
+    }
+  }
+
+  async function pickFolder(field: 'logDirectory' | 'luaBuiltinResourceDirectory') {
+    const dir = await open({ directory: true, multiple: false })
+    if (dir && typeof dir === 'string') {
+      await saveExtender({ [field]: dir })
     }
   }
 
   return (
-    <div className="space-y-3">
-      <h3 className="text-sm font-medium text-text">Script Extender 设置</h3>
-      <div className="border border-border-subtle rounded px-3 py-3 space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Button
-            size="sm"
-            onClick={checkInstall}
-            disabled={!canUseGamePath || busyAction !== null}
-          >
-            <Search size={14} />
-            {busyAction === 'check' ? '检测中...' : '检测安装'}
-          </Button>
-          <Button
-            size="sm"
-            variant="primary"
-            onClick={installExtender}
-            disabled={!canUseGamePath || busyAction !== null}
-          >
-            <Download size={14} />
-            {busyAction === 'install' ? '安装中...' : '安装/更新 Script Extender'}
-          </Button>
-          <Button
-            size="sm"
-            onClick={exportConfig}
-            disabled={!canUseGamePath || busyAction !== null}
-          >
-            <FileJson size={14} />
-            {busyAction === 'export' ? '导出中...' : '导出配置'}
-          </Button>
-        </div>
-
-        {!canUseGamePath && (
-          <div className="text-xs text-warning">
-            请先在通用设置中配置 BG3 可执行文件或 Data 目录。
+    <div className="space-y-4">
+      <Alert variant={status?.installed ? 'success' : 'warning'}>
+        {status?.installed ? <CheckCircle2 className="size-4" /> : <ShieldAlert className="size-4" />}
+        <AlertTitle className="flex items-center justify-between gap-2">
+          <span>
+            {status
+              ? status.message
+              : canUseGamePath
+                ? '正在检测 BG3 Script Extender 安装状态...'
+                : '请先在「目录与路径」页签配置游戏可执行文件路径'}
+          </span>
+          <Badge variant={status?.installed ? 'success' : 'warning'}>
+            {status?.installed ? 'DWrite.dll 已就绪' : '未安装'}
+          </Badge>
+        </AlertTitle>
+        <AlertDescription>
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+            <span className="font-mono text-[11px] break-all">
+              {status?.installedPath || status?.binPath || '配置文件将严格导出至游戏 bin/ 目录'}
+            </span>
+            <div className="flex flex-wrap gap-1.5">
+              <Button
+                size="xs"
+                variant="outline"
+                disabled={!canUseGamePath || busy !== null}
+                onClick={() => void runCheck(false)}
+              >
+                <RefreshCw className={`size-3 ${busy === 'check' ? 'animate-spin' : ''}`} /> 重新检测
+              </Button>
+              <Button
+                size="xs"
+                variant="primary"
+                disabled={!canUseGamePath || busy !== null}
+                onClick={() => void handleInstall()}
+              >
+                {busy === 'install' ? (
+                  <Loader2 className="size-3 animate-spin" />
+                ) : (
+                  <Download className="size-3" />
+                )}
+                {status?.installed ? '重装 / 更新 DWrite.dll' : '一键下载安装 BG3SE'}
+              </Button>
+              <Button
+                size="xs"
+                variant="secondary"
+                disabled={!canUseGamePath || busy !== null}
+                onClick={() => void handleExportConfig()}
+              >
+                <FileJson className="size-3" /> 写入配置到 bin 目录
+              </Button>
+            </div>
           </div>
-        )}
+        </AlertDescription>
+      </Alert>
 
-        {installStatus && (
-          <div className="flex items-start gap-2 text-xs">
-            {installStatus.installed ? (
-              <CheckCircle2 size={15} className="mt-0.5 text-success flex-shrink-0" />
-            ) : (
-              <XCircle size={15} className="mt-0.5 text-warning flex-shrink-0" />
+      <Accordion type="multiple" defaultValue={['basic', 'logging']} className="space-y-2.5">
+        <AccordionItem value="basic">
+          <AccordionTrigger>基础运行与成就开关 (ScriptExtenderSettings.json)</AccordionTrigger>
+          <AccordionContent className="divide-y divide-border/60">
+            <SettingItem title="启用模组期间解锁 Steam / GOG 成就 (EnableAchievements)">
+              <Switch
+                checked={ext.enableAchievements}
+                onCheckedChange={(v) => void saveExtender({ enableAchievements: v })}
+              />
+            </SettingItem>
+            <SettingItem title="启用 Lua / Osiris 脚本扩展能力 (EnableExtensions)">
+              <Switch
+                checked={ext.enableExtensions}
+                onCheckedChange={(v) => void saveExtender({ enableExtensions: v })}
+              />
+            </SettingItem>
+            <SettingItem title="跳过模组哈希校验加速启动 (DisableModValidation)">
+              <Switch
+                checked={ext.disableModValidation}
+                onCheckedChange={(v) => void saveExtender({ disableModValidation: v })}
+              />
+            </SettingItem>
+            <SettingItem title="启用严格异常完整性检查 (InsanityCheck)">
+              <Switch
+                checked={ext.insanityCheck}
+                onCheckedChange={(v) => void saveExtender({ insanityCheck: v })}
+              />
+            </SettingItem>
+            <SettingItem title="自动发送崩溃转储报告 (SendCrashReports)">
+              <Switch
+                checked={ext.sendCrashReports}
+                onCheckedChange={(v) => void saveExtender({ sendCrashReports: v })}
+              />
+            </SettingItem>
+          </AccordionContent>
+        </AccordionItem>
+
+        <AccordionItem value="logging">
+          <AccordionTrigger>调试控制台与运行日志</AccordionTrigger>
+          <AccordionContent className="divide-y divide-border/60">
+            <SettingItem
+              title="启动时打开独立BG3SE交互控制台窗口 (CreateConsole)"
+              description="支持实时执行 Lua 指令与查看模组报错输出"
+            >
+              <Switch
+                checked={ext.createConsole}
+                onCheckedChange={(v) => void saveExtender({ createConsole: v })}
+              />
+            </SettingItem>
+            <SettingItem title="将日志写入磁盘文件 (EnableLogging)">
+              <Switch
+                checked={ext.enableLogging}
+                onCheckedChange={(v) => void saveExtender({ enableLogging: v })}
+              />
+            </SettingItem>
+            <SettingItem title="记录 Osiris 编译失败详情 (LogFailedCompile)">
+              <Switch
+                checked={ext.logFailedCompile}
+                onCheckedChange={(v) => void saveExtender({ logFailedCompile: v })}
+              />
+            </SettingItem>
+            <SettingItem title="记录完整编译与运行时日志 (LogCompile / LogRuntime)">
+              <Switch
+                checked={ext.logRuntime}
+                onCheckedChange={(v) => void saveExtender({ logRuntime: v, logCompile: v })}
+              />
+            </SettingItem>
+            <div className="py-2.5 space-y-1.5">
+              <span className="text-xs font-medium text-foreground">日志自定义输出目录 (LogDirectory)</span>
+              <div className="flex gap-2">
+                <Input
+                  value={ext.logDirectory}
+                  onChange={(e) => void saveExtender({ logDirectory: e.target.value })}
+                  placeholder="留空默认输出至文档或游戏日志目录"
+                  className="font-mono text-[11px]"
+                />
+                <Button size="sm" variant="outline" onClick={() => void pickFolder('logDirectory')}>
+                  <FolderOpen className="size-3.5" /> 浏览
+                </Button>
+              </div>
+            </div>
+          </AccordionContent>
+        </AccordionItem>
+
+        <AccordionItem value="developer">
+          <AccordionTrigger>模组作者与 Lua 调试器高级选项</AccordionTrigger>
+          <AccordionContent className="divide-y divide-border/60">
+            <SettingItem title="开发者模式 (DeveloperMode)">
+              <Switch
+                checked={ext.developerMode}
+                onCheckedChange={(v) => void saveExtender({ developerMode: v })}
+              />
+            </SettingItem>
+            <SettingItem title="启用 Osiris / Lua 远程调试端口 (EnableDebugger / EnableLuaDebugger)">
+              <Switch
+                checked={ext.enableDebugger}
+                onCheckedChange={(v) =>
+                  void saveExtender({ enableDebugger: v, enableLuaDebugger: v })
+                }
+              />
+            </SettingItem>
+            {ext.enableDebugger && (
+              <div className="grid grid-cols-2 gap-3 py-2.5">
+                <Input
+                  label="调试器端口 (1–65535)"
+                  type="number"
+                  min={1}
+                  max={65535}
+                  value={String(ext.debuggerPort)}
+                  onChange={(e) => {
+                    const n = Number(e.target.value)
+                    if (Number.isInteger(n) && n >= 1 && n <= 65535) {
+                      void saveExtender({ debuggerPort: n })
+                    }
+                  }}
+                />
+                <Input
+                  label="调试器标志位 (DebuggerFlags)"
+                  type="number"
+                  min={0}
+                  value={String(ext.debuggerFlags)}
+                  onChange={(e) =>
+                    void saveExtender({ debuggerFlags: Math.max(0, Number(e.target.value) || 0) })
+                  }
+                />
+              </div>
             )}
-            <div className="space-y-1 min-w-0">
-              <div className="text-text">{installStatus.message}</div>
-              {installStatus.binPath && (
-                <div className="text-text-faint break-all">bin: {installStatus.binPath}</div>
-              )}
-              {installStatus.installedPath && (
-                <div className="text-text-faint break-all">文件: {installStatus.installedPath}</div>
-              )}
+            <SettingItem title="控制台默认切换至客户端上下文 (DefaultToClientConsole)">
+              <Switch
+                checked={ext.defaultToClientConsole}
+                onCheckedChange={(v) => void saveExtender({ defaultToClientConsole: v })}
+              />
+            </SettingItem>
+            <SettingItem title="显示脚本性能耗时警告 (ShowPerfWarnings)">
+              <Switch
+                checked={ext.showPerfWarnings}
+                onCheckedChange={(v) => void saveExtender({ showPerfWarnings: v })}
+              />
+            </SettingItem>
+            <div className="py-2.5 space-y-1.5">
+              <span className="text-xs font-medium text-foreground">
+                Lua 内置资源热重载目录 (LuaBuiltinResourceDirectory)
+              </span>
+              <div className="flex gap-2">
+                <Input
+                  value={ext.luaBuiltinResourceDirectory}
+                  onChange={(e) => void saveExtender({ luaBuiltinResourceDirectory: e.target.value })}
+                  placeholder="可选：开发调试时覆盖内置 Lua 脚本目录"
+                  className="font-mono text-[11px]"
+                />
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void pickFolder('luaBuiltinResourceDirectory')}
+                >
+                  <FolderOpen className="size-3.5" /> 浏览
+                </Button>
+              </div>
             </div>
-          </div>
-        )}
-
-        {lastInstall && (
-          <div className="text-xs text-text-faint break-all">
-            已使用 {lastInstall.releaseTag} / {lastInstall.assetName}
-          </div>
-        )}
-
-        {lastExport && (
-          <div className="text-xs text-text-faint space-y-1">
-            <div>{lastExport.message}</div>
-            <div className="break-all">设置: {lastExport.settingsPath}</div>
-            <div className="break-all">更新器: {lastExport.updaterConfigPath}</div>
-            <div>
-              未选择 profile 时会保存到游戏 bin 目录；选择 profile 后保存到该 profile 目录。
-            </div>
-          </div>
-        )}
-
-        {operationError && <div className="text-xs text-danger break-all">{operationError}</div>}
-      </div>
-
-      <Section title="基本设置" defaultOpen>
-        <SettingRow label="启用成就" desc="为模组游戏重新启用成就">
-          <Toggle value={ext.enableAchievements} onChange={(v) => se({ enableAchievements: v })} />
-        </SettingRow>
-        <SettingRow label="禁用模组验证" desc="加载模组时跳过哈希校验，加快加载速度">
-          <Toggle
-            value={ext.disableModValidation}
-            onChange={(v) => se({ disableModValidation: v })}
-          />
-        </SettingRow>
-        <SettingRow
-          label="禁用 ModCrashSanityCheck"
-          desc="禁用会在下次运行时停用模组的 ModCrashSanityCheck"
-        >
-          <Toggle value={ext.insanityCheck} onChange={(v) => se({ insanityCheck: v })} />
-        </SettingRow>
-        <SettingRow label="发送崩溃报告" desc="游戏崩溃后上传 minidump 到崩溃报告服务器">
-          <Toggle value={ext.sendCrashReports} onChange={(v) => se({ sendCrashReports: v })} />
-        </SettingRow>
-        <div className="py-2">
-          <Input
-            label="自定义 Profile"
-            value={ext.customProfile}
-            onChange={(e) => se({ customProfile: e.target.value })}
-            placeholder="使用 Public 以外的 profile 文件夹名"
-          />
-        </div>
-      </Section>
-
-      <Section title="日志设置">
-        <SettingRow label="创建控制台窗口" desc="创建显示 Extender 内部信息的控制台窗口">
-          <Toggle value={ext.createConsole} onChange={(v) => se({ createConsole: v })} />
-        </SettingRow>
-        <SettingRow label="启用 Osiris 日志" desc="记录 Osiris 活动到日志文件">
-          <Toggle value={ext.enableLogging} onChange={(v) => se({ enableLogging: v })} />
-        </SettingRow>
-        <SettingRow label="记录脚本编译" desc="将 Osiris story 编译记录到日志文件">
-          <Toggle value={ext.logCompile} onChange={(v) => se({ logCompile: v })} />
-        </SettingRow>
-        <SettingRow label="记录工作 Story 错误" desc="将 Osiris story 编译错误记录到日志文件">
-          <Toggle value={ext.logFailedCompile} onChange={(v) => se({ logFailedCompile: v })} />
-        </SettingRow>
-        <SettingRow label="记录运行时" desc="将 Extender 控制台和脚本输出记录到日志文件">
-          <Toggle value={ext.logRuntime} onChange={(v) => se({ logRuntime: v })} />
-        </SettingRow>
-        <div className="py-2">
-          <Input
-            label="日志目录"
-            value={ext.logDirectory}
-            onChange={(e) => se({ logDirectory: e.target.value })}
-            placeholder="默认: Documents\\OsirisLogs"
-          />
-        </div>
-      </Section>
-
-      <Section title="开发者设置">
-        <SettingRow label="开发者模式" desc="启用各种调试功能">
-          <Toggle value={ext.developerMode} onChange={(v) => se({ developerMode: v })} />
-        </SettingRow>
-        <SettingRow label="启用 Osiris 调试器" desc="启用 Osiris 调试器接口（VSCode 扩展）">
-          <Toggle value={ext.enableDebugger} onChange={(v) => se({ enableDebugger: v })} />
-        </SettingRow>
-        {ext.enableDebugger && (
-          <div className="py-2 pl-2 border-l-2 border-accent/30">
-            <Input
-              label="Osiris 调试器端口"
-              value={String(ext.debuggerPort)}
-              onChange={(e) => se({ debuggerPort: Number(e.target.value) || 9999 })}
-              placeholder="默认: 9999"
-            />
-          </div>
-        )}
-        <SettingRow label="启用 Lua 调试器" desc="启用 Lua 调试器接口（VSCode 扩展）">
-          <Toggle value={ext.enableLuaDebugger} onChange={(v) => se({ enableLuaDebugger: v })} />
-        </SettingRow>
-        <SettingRow label="默认客户端控制台" desc="将 Extender 控制台默认设为客户端侧">
-          <Toggle
-            value={ext.defaultToClientConsole}
-            onChange={(v) => se({ defaultToClientConsole: v })}
-          />
-        </SettingRow>
-        <SettingRow label="重置时清空控制台" desc="使用 reset 命令时清空 Extender 控制台">
-          <Toggle value={ext.clearOnReset} onChange={(v) => se({ clearOnReset: v })} />
-        </SettingRow>
-        <SettingRow label="显示性能警告" desc="当服务端游戏逻辑滞后时在控制台打印警告">
-          <Toggle value={ext.showPerfWarnings} onChange={(v) => se({ showPerfWarnings: v })} />
-        </SettingRow>
-        <SettingRow label="转储网络字符串" desc="将 NetworkFixedString 表转储到日志目录">
-          <Toggle value={ext.dumpNetworkStrings} onChange={(v) => se({ dumpNetworkStrings: v })} />
-        </SettingRow>
-        <SettingRow label="禁用启动器" desc="阻止 exe 强制打开启动器">
-          <Toggle value={ext.disableLauncher} onChange={(v) => se({ disableLauncher: v })} />
-        </SettingRow>
-        <SettingRow label="禁用 Story 合并" desc="阻止 story.div.osi 自动合并">
-          <Toggle value={ext.disableStoryMerge} onChange={(v) => se({ disableStoryMerge: v })} />
-        </SettingRow>
-        <SettingRow label="禁用 Story 补丁" desc="加载存档时阻止用 story.div.osi 修补 story.bin">
-          <Toggle
-            value={ext.disableStoryPatching}
-            onChange={(v) => se({ disableStoryPatching: v })}
-          />
-        </SettingRow>
-        <SettingRow label="导出默认值" desc="导出时包含所有值，即使与 Extender 默认值相同">
-          <Toggle
-            value={ext.exportDefaultExtenderSettings}
-            onChange={(v) => se({ exportDefaultExtenderSettings: v })}
-          />
-        </SettingRow>
-        <div className="py-2">
-          <Input
-            label="Lua 内置资源目录"
-            value={ext.luaBuiltinResourceDirectory}
-            onChange={(e) => se({ luaBuiltinResourceDirectory: e.target.value })}
-            placeholder="用于测试内置脚本更改的额外目录"
-          />
-        </div>
-      </Section>
+          </AccordionContent>
+        </AccordionItem>
+      </Accordion>
     </div>
   )
 }
 
 export function ExtenderUpdaterSettingsPanel() {
-  const { settings, saveExtenderUpdater } = useSettingsStore()
+  const { settings, currentProfilePath, saveExtenderUpdater } = useSettingsStore()
+  const { addAlert } = useUIStore()
   const upd = settings.extenderUpdaterSettings
-  const [manifestVersions, setManifestVersions] = useState<ScriptExtenderUpdateVersionInfo[]>([])
-  const [manifestBusy, setManifestBusy] = useState(false)
-  const [manifestError, setManifestError] = useState('')
-  const [noMatchingVersionNotice, setNoMatchingVersionNotice] = useState('')
+
+  const [versions, setVersions] = useState<ScriptExtenderUpdateVersionInfo[]>([])
+  const [loadingManifest, setLoadingManifest] = useState(false)
   const [gameVersion, setGameVersion] = useState('')
-  const [gameVersionError, setGameVersionError] = useState('')
-  const [versionMismatchWarning, setVersionMismatchWarning] = useState('')
-  const su = (partial: Partial<ScriptExtenderUpdaterSettings>) => saveExtenderUpdater(partial)
-  const selectedVersion = useMemo(
-    () =>
-      manifestVersions.find(
-        (v) => v.version === upd.targetVersion && v.digest === upd.targetResourceDigest,
-      ) ?? null,
-    [manifestVersions, upd.targetResourceDigest, upd.targetVersion],
-  )
-  const selectedValue = selectedVersion
-    ? `${selectedVersion.version}::${selectedVersion.digest}`
-    : '__latest__'
 
   useEffect(() => {
     let cancelled = false
-    const load = async () => {
-      setManifestBusy(true)
-      setManifestError('')
-      try {
-        const result = await settingsApi.fetchScriptExtenderUpdates(upd.updateChannel)
-        if (cancelled) return
-        const versions = [...result.versions].sort((a, b) => b.buildDate - a.buildDate)
-        setManifestVersions(versions)
-        setNoMatchingVersionNotice(result.noMatchingVersionNotice)
-      } catch (error) {
-        if (!cancelled) {
-          setManifestError(error instanceof Error ? error.message : String(error))
-          setNoMatchingVersionNotice('')
-        }
-      } finally {
-        if (!cancelled) setManifestBusy(false)
-      }
-    }
-    load()
+    setLoadingManifest(true)
+    settingsApi
+      .fetchScriptExtenderUpdates(upd.updateChannel, upd.manifestUrl || undefined)
+      .then((manifest) => {
+        if (!cancelled) setVersions(manifest.versions ?? [])
+      })
+      .catch(() => {
+        if (!cancelled) setVersions([])
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingManifest(false)
+      })
     return () => {
       cancelled = true
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [upd.updateChannel])
+  }, [upd.updateChannel, upd.manifestUrl])
 
   useEffect(() => {
+    if (!settings.gameExecutablePath) return
     let cancelled = false
-    const loadVersion = async () => {
-      if (!settings.gameExecutablePath) {
-        setGameVersion('')
-        setGameVersionError('')
-        return
-      }
-      try {
-        const version = await settingsApi.getExecutableVersion(settings.gameExecutablePath)
-        if (!cancelled) {
-          setGameVersion(version)
-          setGameVersionError('')
-        }
-      } catch (error) {
-        if (!cancelled) {
-          setGameVersion('')
-          setGameVersionError(error instanceof Error ? error.message : String(error))
-        }
-      }
-    }
-    loadVersion()
+    settingsApi
+      .getExecutableVersion(settings.gameExecutablePath)
+      .then((v) => {
+        if (!cancelled) setGameVersion(v)
+      })
+      .catch(() => {})
     return () => {
       cancelled = true
     }
   }, [settings.gameExecutablePath])
 
-  useEffect(() => {
-    if (!selectedVersion?.minGameVersion || !gameVersion) {
-      setVersionMismatchWarning('')
-      return
-    }
-    const current = parseVersion(gameVersion)
-    const minimum = parseVersion(selectedVersion.minGameVersion)
-    if (current && minimum && compareVersions(current, minimum) < 0) {
-      setVersionMismatchWarning(
-        `Script Extender ${selectedVersion.version} 需要至少游戏版本 ${selectedVersion.minGameVersion}，当前版本是 ${gameVersion}`,
+  async function handleExportUpdaterJson() {
+    try {
+      const res = await settingsApi.exportScriptExtenderConfig(
+        settings.gameExecutablePath,
+        settings.gameDataPath || undefined,
+        currentProfilePath || undefined,
+        settings.extenderSettings,
+        upd,
       )
-    } else {
-      setVersionMismatchWarning('')
+      addAlert('success', res.message)
+    } catch (err) {
+      addAlert('error', `导出更新器配置失败：${err instanceof Error ? err.message : String(err)}`)
     }
-  }, [gameVersion, selectedVersion])
+  }
 
   return (
-    <div className="space-y-3">
-      <h3 className="text-sm font-medium text-text">Script Extender Updater 设置</h3>
-      <Section title="自动更新设置" defaultOpen>
-        <SettingRow label="禁用自动更新" desc="禁止自动更新到最新 Extender 版本">
-          <Toggle value={upd.disableUpdates} onChange={(v) => su({ disableUpdates: v })} />
-        </SettingRow>
-        <SettingRow label="仅使用 IPv4" desc="获取更新时只使用 IPv4">
-          <Toggle value={upd.ipv4Only} onChange={(v) => su({ ipv4Only: v })} />
-        </SettingRow>
-        <SettingRow label="调试模式" desc="在控制台窗口打印更多更新器信息">
-          <Toggle value={upd.debug} onChange={(v) => su({ debug: v })} />
-        </SettingRow>
-        <div className="py-2 space-y-2">
-          <div>
-            <div className="text-sm text-text mb-1">更新频道</div>
-            <div className="flex gap-2">
-              {(['Release', 'Nightly'] as const).map((ch) => (
-                <button
-                  key={ch}
-                  onClick={() => su({ updateChannel: ch })}
-                  className={`px-3 py-1 rounded text-xs transition-colors ${
-                    upd.updateChannel === ch
-                      ? 'bg-accent text-accent-fg'
-                      : 'bg-surface-2 text-text-muted hover:bg-border'
-                  }`}
-                >
-                  {ch}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm text-text">目标版本</div>
-              <div className="text-xs text-text-faint">
-                {manifestBusy
-                  ? '正在加载官方版本清单…'
-                  : manifestError || '从官方 manifest 选择版本'}
-              </div>
-            </div>
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => void su({ targetVersion: '', targetResourceDigest: '' })}
+    <Card>
+      <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
+        <div>
+          <CardTitle>BG3SE 自动更新通道配置 (ScriptExtenderUpdaterConfig.json)</CardTitle>
+          <CardDescription>
+            切换 Release / Nightly 通道或锁定特定历史版本{gameVersion ? `（当前检测到游戏主程序版本: ${gameVersion}）` : ''}
+          </CardDescription>
+        </div>
+        <Button size="sm" variant="primary" onClick={() => void handleExportUpdaterJson()}>
+          <FileJson className="size-3.5" /> 导出更新器配置至 bin/
+        </Button>
+      </CardHeader>
+      <CardContent className="space-y-3.5">
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-foreground">更新通道 (UpdateChannel)</span>
+            <Select
+              value={upd.updateChannel}
+              onValueChange={(v) => void saveExtenderUpdater({ updateChannel: v as ExtenderUpdateChannel })}
             >
-              使用最新版
-            </Button>
+              <SelectTrigger>
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="Release">Release (稳定发行版)</SelectItem>
+                <SelectItem value="Nightly">Nightly (每日开发预览版)</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
-          <div className="grid gap-2">
-            {manifestVersions.length > 0 ? (
-              <select
-                className="bg-surface-2 border border-border rounded px-2.5 py-1.5 text-sm text-text"
-                value={selectedValue}
-                onChange={(e) => {
-                  if (e.target.value === '__latest__') {
-                    su({ targetVersion: '', targetResourceDigest: '' })
-                    return
-                  }
-                  const picked = manifestVersions.find(
-                    (v) => `${v.version}::${v.digest}` === e.target.value,
-                  )
-                  if (picked)
-                    su({ targetVersion: picked.version, targetResourceDigest: picked.digest })
-                }}
-              >
-                <option value="__latest__">Latest</option>
-                {manifestVersions.map((v) => (
-                  <option key={`${v.version}::${v.digest}`} value={`${v.version}::${v.digest}`}>
-                    {v.version || 'Latest'}
-                    {v.minGameVersion ? ` (${v.minGameVersion})` : ''}
-                    {v.notice ? ` - ${v.notice}` : ''}
-                  </option>
+
+          <div className="space-y-1.5">
+            <span className="text-xs font-medium text-foreground">
+              锁定目标版本 {loadingManifest ? '(正在拉取远端清单...)' : ''}
+            </span>
+            <Select
+              value={upd.targetVersion || '__latest__'}
+              onValueChange={(v) =>
+                void saveExtenderUpdater({ targetVersion: v === '__latest__' ? '' : v })
+              }
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="自动跟随最新兼容版本" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="__latest__">自动跟随最新兼容版本 (Latest)</SelectItem>
+                {versions.map((ver) => (
+                  <SelectItem key={ver.version} value={ver.version}>
+                    v{ver.version} {ver.minGameVersion ? `(需游戏 >= ${ver.minGameVersion})` : ''}
+                  </SelectItem>
                 ))}
-              </select>
-            ) : null}
-            <Input
-              label="目标版本（手动）"
-              value={upd.targetVersion}
-              onChange={(e) => su({ targetVersion: e.target.value })}
-              placeholder="例如: 5.0.0.0"
-            />
-            <Input
-              label="目标摘要"
-              value={upd.targetResourceDigest}
-              onChange={(e) => su({ targetResourceDigest: e.target.value })}
-              placeholder="官方 manifest 摘要"
-            />
+              </SelectContent>
+            </Select>
           </div>
-          {selectedVersion?.minGameVersion ? (
-            <div className="text-xs text-text-faint">
-              该版本最低游戏版本: {selectedVersion.minGameVersion}
-            </div>
-          ) : null}
-          {gameVersionError ? (
-            <div className="text-xs text-danger">无法读取游戏版本: {gameVersionError}</div>
-          ) : null}
-          {versionMismatchWarning ? (
-            <div className="text-xs text-danger">{versionMismatchWarning}</div>
-          ) : null}
-          {!selectedVersion && noMatchingVersionNotice ? (
-            <div className="text-xs text-text-faint">{noMatchingVersionNotice}</div>
-          ) : null}
-          {gameVersion && selectedVersion?.minGameVersion ? (
-            <div className="text-xs text-text-faint">当前游戏版本: {gameVersion}</div>
-          ) : null}
         </div>
-      </Section>
-      <Section title="Manifest 高级设置">
-        <div className="py-2 space-y-2">
+
+        <div className="grid gap-3 sm:grid-cols-2">
           <Input
-            label="Manifest URL"
+            label="手动指定版本号 (可选)"
+            value={upd.targetVersion}
+            onChange={(e) => void saveExtenderUpdater({ targetVersion: e.target.value })}
+            placeholder="留空则跟随上方最新兼容版"
+            className="font-mono"
+          />
+          <Input
+            label="自定义 Manifest URL (可选镜像源)"
             value={upd.manifestUrl}
-            onChange={(e) => su({ manifestUrl: e.target.value })}
-            placeholder="留空使用 Script Extender 默认 manifest"
-          />
-          <Input
-            label="Manifest Name"
-            value={upd.manifestName}
-            onChange={(e) => su({ manifestName: e.target.value })}
-            placeholder="自定义 manifest 名称"
-          />
-          <Input
-            label="Cache Path"
-            value={upd.cachePath}
-            onChange={(e) => su({ cachePath: e.target.value })}
-            placeholder="自定义更新缓存目录"
+            onChange={(e) => void saveExtenderUpdater({ manifestUrl: e.target.value })}
+            placeholder="默认使用官方 bg3se-updates.norbyte.dev"
+            className="font-mono"
           />
         </div>
-        <SettingRow label="验证签名" desc="要求更新资源通过签名验证">
-          <Toggle value={upd.validateSignature} onChange={(v) => su({ validateSignature: v })} />
-        </SettingRow>
-      </Section>
-    </div>
+
+        <div className="divide-y divide-border/60 pt-1">
+          <SettingItem title="锁定禁止 BG3SE 启动时自动联网更新 (DisableUpdates)">
+            <Switch
+              checked={upd.disableUpdates}
+              onCheckedChange={(v) => void saveExtenderUpdater({ disableUpdates: v })}
+            />
+          </SettingItem>
+          <SettingItem title="强制使用 IPv4 下载更新包 (IPv4Only，解决部分网络拉取超时)">
+            <Switch
+              checked={upd.ipv4Only}
+              onCheckedChange={(v) => void saveExtenderUpdater({ ipv4Only: v })}
+            />
+          </SettingItem>
+          <SettingItem title="校验更新包数字签名 (ValidateSignature)">
+            <Switch
+              checked={upd.validateSignature}
+              onCheckedChange={(v) => void saveExtenderUpdater({ validateSignature: v })}
+            />
+          </SettingItem>
+        </div>
+      </CardContent>
+    </Card>
   )
-}
-
-function parseVersion(value: string) {
-  const parts = value.split('.').map((part) => Number(part))
-  if (parts.length !== 4 || parts.some((part) => !Number.isFinite(part))) return null
-  return parts as [number, number, number, number]
-}
-
-function compareVersions(a: [number, number, number, number], b: [number, number, number, number]) {
-  for (let i = 0; i < 4; i += 1) {
-    if (a[i] !== b[i]) return a[i] - b[i]
-  }
-  return 0
 }

@@ -1,25 +1,29 @@
-import { useEffect, useRef, useState } from 'react'
-import { createPortal } from 'react-dom'
+import { useMemo } from 'react'
+import { writeText } from '@tauri-apps/plugin-clipboard-manager'
 import {
   AlertTriangle,
   BellDot,
-  Copy,
+  Command,
+  FileSpreadsheet,
+  FileWarning,
   FilterX,
   History,
+  Layers,
   ScrollText,
+  ShieldAlert,
   ShieldCheck,
   Trash2,
 } from 'lucide-react'
-import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Separator } from '@/components/ui/separator'
 import { useModStore } from '../../stores/modStore'
-import { useSettingsStore } from '../../stores/settingsStore'
 import { useUIStore } from '../../stores/uiStore'
-import { formatLastDeploymentSummary } from '../../lib/deploymentSession'
-import { describeLastDeployedOrderStatus } from '../../lib/lastDeployedOrderStatus'
-import { buildModHealthSummary, getModHealthIssueCount } from '../../lib/modHealth'
-import { signatureForLoadOrder } from '../../lib/importedLoadOrders'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { buildModHealthReport } from '../../lib/modHealth'
 import { isOverrideMod } from '../../lib/modOverrides'
-import { formatLogTimestamp } from '../../lib/uiLogs'
 
 export function StatusBar() {
   const {
@@ -29,362 +33,226 @@ export function StatusBar() {
     skippedMods,
     activeFilter,
     inactiveFilter,
-    adventureMods,
-    selectedAdventureModUuid,
-    loadOrders,
     setActiveFilter,
     setInactiveFilter,
-    lastOrderSnapshot,
     orderSnapshots,
-    restoreLastOrderSnapshot,
     restoreOrderSnapshot,
     clearOrderSnapshots,
   } = useModStore()
-  const { currentProfile, settings } = useSettingsStore()
   const {
-    selectedActiveMods,
-    selectedInactiveMods,
+    logs,
+    modUpdatesCount,
+    openLogs,
     openMissingMods,
     openSkippedMods,
     openModHealth,
-    isLoading,
-    loadingMessage,
-    modUpdatesCount,
-    addAlert,
+    openCommandPalette,
+    openShareReport,
     setTab,
-    logs,
-    openLogs,
+    addAlert,
   } = useUIStore()
+  const { currentProfile, settings } = useSettingsStore()
 
-  const total = activeMods.length + inactiveMods.length
-  const hasActiveFilter = activeFilter.trim().length > 0
-  const hasInactiveFilter = inactiveFilter.trim().length > 0
-  const overrides = activeMods.filter(isOverrideMod).length
-  const healthSummary = buildModHealthSummary({
-    activeMods,
-    inactiveMods,
-    adventureMods,
-    selectedAdventureModUuid,
-  })
-  const healthIssueCount = getModHealthIssueCount(healthSummary)
-  const lastExportedSnapshotPath = settings.loadOrderPath
-    ? `${settings.loadOrderPath}\\LastExported.json`.toLowerCase()
-    : ''
-  const lastExportedSnapshotOrder = loadOrders.find(
-    (order) => order.filePath?.toLowerCase() === lastExportedSnapshotPath,
-  )
-  const lastExportedSnapshotSignature = lastExportedSnapshotOrder
-    ? signatureForLoadOrder(lastExportedSnapshotOrder)
-    : ''
-  const lastDeployedOrderStatus = describeLastDeployedOrderStatus({
-    session: settings.lastDeploymentSession,
-    loadOrderPath: settings.loadOrderPath,
-    snapshotSignature: lastExportedSnapshotSignature,
-    currentProfilePath: currentProfile,
-  })
+  const metrics = useMemo(() => {
+    const overrideCount =
+      activeMods.filter(isOverrideMod).length + inactiveMods.filter(isOverrideMod).length
+    const modFixerCount = activeMods.filter((m) => m.osirisModStatus === 'MODFIXER').length
+    const report = buildModHealthReport(activeMods, [...activeMods, ...inactiveMods])
+    const issueCount =
+      report.missingDependencyItems.length +
+      report.inactiveDependencyItems.length +
+      report.orderViolationItems.length +
+      report.duplicateUuidItems.length
+    return { overrideCount, modFixerCount, issueCount }
+  }, [activeMods, inactiveMods])
 
-  const activeSelected = activeMods.filter((m) => selectedActiveMods.includes(m.uuid)).length
-  const inactiveSelected = inactiveMods.filter((m) => selectedInactiveMods.includes(m.uuid)).length
-  const latestLog = logs[logs.length - 1]
-  const [snapshotMenuOpen, setSnapshotMenuOpen] = useState(false)
-  const snapshotButtonRef = useRef<HTMLButtonElement>(null)
-  const [snapshotMenuPos, setSnapshotMenuPos] = useState({ top: 0, right: 0 })
-
-  useEffect(() => {
-    if (!snapshotMenuOpen) return
-
-    const handlePointerDown = (event: MouseEvent) => {
-      if (snapshotButtonRef.current?.contains(event.target as Node)) return
-      const dropdown = document.getElementById('order-snapshot-dropdown')
-      if (dropdown && !dropdown.contains(event.target as Node)) {
-        setSnapshotMenuOpen(false)
-      }
-    }
-
-    document.addEventListener('mousedown', handlePointerDown)
-    return () => document.removeEventListener('mousedown', handlePointerDown)
-  }, [snapshotMenuOpen])
-
-  useEffect(() => {
-    if (!snapshotMenuOpen || !snapshotButtonRef.current) return
-    const rect = snapshotButtonRef.current.getBoundingClientRect()
-    setSnapshotMenuPos({
-      top: rect.top - 4,
-      right: window.innerWidth - rect.right,
-    })
-  }, [snapshotMenuOpen])
-
-  async function copyCurrentProfile() {
-    if (!currentProfile) return
-    try {
-      await writeText(currentProfile)
-      addAlert('success', '已复制当前配置文件名')
-    } catch {
-      addAlert('warning', '复制配置文件名失败')
-    }
-  }
-
-  function clearFilters() {
-    setActiveFilter('')
-    setInactiveFilter('')
-    addAlert('success', '已清空筛选')
-  }
-
-  function restoreSnapshot() {
-    const restored = restoreLastOrderSnapshot()
-    if (!restored) {
-      addAlert('warning', '当前没有可恢复的顺序快照')
-      return
-    }
-    addAlert('success', `已恢复快照：${lastOrderSnapshot?.reason || '最近一次顺序快照'}`, 9000)
-  }
-
-  function restoreSnapshotById(snapshotId: string, reason: string) {
-    const restored = restoreOrderSnapshot(snapshotId)
-    if (!restored) {
-      addAlert('warning', '选中的顺序快照已不可用')
-      return
-    }
-    setSnapshotMenuOpen(false)
-    addAlert('success', `已恢复快照：${reason}`, 9000)
-  }
-
-  async function clearSnapshotHistory() {
-    const confirmed = await useUIStore.getState().requestConfirm({
-      title: '清空顺序快照',
-      message: '这会移除最近保存的顺序恢复点列表，但不会改动当前已激活顺序。是否继续？',
-      confirmText: '清空快照',
-      cancelText: '取消',
-      danger: true,
-    })
-    if (confirmed !== 'confirm') return
-
-    clearOrderSnapshots()
-    setSnapshotMenuOpen(false)
-    addAlert('success', '已清空顺序快照历史')
-  }
-
-  const snapshotDropdown =
-    snapshotMenuOpen &&
-    createPortal(
-      <>
-        <div className="fixed inset-0 z-[60]" onClick={() => setSnapshotMenuOpen(false)} />
-        <div
-          id="order-snapshot-dropdown"
-          className="fixed z-[70] w-80 rounded border border-border bg-surface shadow-xl"
-          style={{
-            top: `${snapshotMenuPos.top}px`,
-            right: `${snapshotMenuPos.right}px`,
-            transform: 'translateY(-100%)',
-          }}
-        >
-          <div className="border-b border-border-subtle px-3 py-2">
-            <div className="text-xs font-medium text-text">最近顺序快照</div>
-            <div className="mt-0.5 text-[11px] text-text-faint">
-              连续导入、切换顺序或切换 profile 之后，可以从这里恢复较早的状态。
-            </div>
-          </div>
-          <div className="max-h-72 overflow-y-auto">
-            {orderSnapshots.length === 0 ? (
-              <div className="px-3 py-3 text-xs text-text-faint">当前还没有可恢复的顺序快照。</div>
-            ) : (
-              orderSnapshots.map((snapshot) => (
-                <button
-                  key={snapshot.id}
-                  type="button"
-                  onClick={() => restoreSnapshotById(snapshot.id, snapshot.reason)}
-                  className="flex w-full items-start gap-2 border-b border-border-subtle px-3 py-2 text-left hover:bg-surface-2 transition-colors"
-                >
-                  <History size={12} className="mt-0.5 shrink-0 text-warning" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block truncate text-xs text-text">{snapshot.reason}</span>
-                    <span className="mt-0.5 block truncate text-[11px] text-text-faint">
-                      {snapshot.referenceName} · {new Date(snapshot.createdAt).toLocaleString()}
-                    </span>
-                  </span>
-                </button>
-              ))
-            )}
-          </div>
-          <div className="flex items-center justify-between gap-2 px-3 py-2">
-            <span className="text-[11px] text-text-faint">最多保留最近 8 个恢复点</span>
-            <button
-              type="button"
-              onClick={() => void clearSnapshotHistory()}
-              className="inline-flex items-center gap-1 rounded px-2 py-1 text-[11px] text-danger hover:bg-danger/10 transition-colors"
-            >
-              <Trash2 size={11} />
-              清空历史
-            </button>
-          </div>
-        </div>
-      </>,
-      document.body,
-    )
+  const hasFilters = Boolean(activeFilter.trim() || inactiveFilter.trim())
 
   return (
-    <div className="flex items-center flex-wrap gap-x-4 gap-y-0.5 px-3 py-1 bg-bg-subtle border-t border-border-subtle text-xs text-text-faint shrink-0 min-w-0 overflow-hidden">
-      {isLoading ? (
-        <span className="text-accent animate-pulse">{loadingMessage || '加载中...'}</span>
-      ) : (
-        <>
-          <span>
-            已激活：<span className="text-text">{activeMods.length}</span>
-            {activeSelected > 0 && (
-              <span className="text-accent ml-1">(已选 {activeSelected})</span>
-            )}
-          </span>
-          <span>
-            未激活：<span className="text-text">{inactiveMods.length}</span>
-            {inactiveSelected > 0 && (
-              <span className="text-accent ml-1">(已选 {inactiveSelected})</span>
-            )}
-          </span>
-          <span>
-            总计：<span className="text-text">{total}</span>
-          </span>
-          {adventureMods.length > 0 && (
-            <span>
-              战役：<span className="text-text">{adventureMods.length}</span>
-            </span>
-          )}
-          {overrides > 0 && (
-            <span>
-              Overrides：<span className="text-accent">{overrides}</span>
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={openModHealth}
-            className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 transition-colors ${
-              healthIssueCount > 0
-                ? 'text-warning hover:bg-warning/10'
-                : 'text-success hover:bg-success/10'
-            }`}
-            title="打开模组健康检查"
-          >
-            <ShieldCheck size={11} />
-            健康：
-            <span className={healthIssueCount > 0 ? 'text-warning' : 'text-success'}>
-              {healthIssueCount}
-            </span>
-          </button>
-          {modUpdatesCount > 0 && (
-            <button
-              type="button"
-              onClick={() => setTab('updates')}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-info hover:bg-info/10 transition-colors"
-              title="打开模组更新视图"
-            >
-              <BellDot size={11} />
-              更新来源：<span className="text-info">{modUpdatesCount}</span>
-            </button>
-          )}
-          {(hasActiveFilter || hasInactiveFilter) && (
-            <button
-              type="button"
-              onClick={clearFilters}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-warning hover:bg-warning/10 transition-colors"
-              title="清空当前筛选"
-            >
-              <FilterX size={11} />
-              已启用筛选
-            </button>
-          )}
-        </>
-      )}
-
-      <div className="flex-1" />
-
-      {missingMods.length > 0 && (
-        <button
-          onClick={openMissingMods}
-          className="flex items-center gap-1 text-warning hover:text-warning/80 transition-colors"
+    <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border/85 bg-card/95 px-3 py-1.5 text-[11px] shrink-0 select-none">
+      {/* 左侧核心指标 */}
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          variant="ghost"
+          size="xs"
+          className="h-6 px-2 font-medium text-foreground"
+          title="点击复制当前配置文件名称"
+          onClick={() => {
+            const target = currentProfile || 'Public'
+            void writeText(target)
+              .then(() => addAlert('success', `已复制配置文件名称：${target}`))
+              .catch(() => {})
+          }}
         >
-          <AlertTriangle size={12} />
-          {missingMods.length} 个缺失模组
-        </button>
-      )}
+          配置文件: <span className="font-semibold text-primary">{currentProfile || 'Public'}</span>
+        </Button>
 
-      {skippedMods.length > 0 && (
-        <button
-          onClick={openSkippedMods}
-          className="flex items-center gap-1 text-warning hover:text-warning/80 transition-colors"
-        >
-          <AlertTriangle size={12} />
-          {skippedMods.length} 个模组文件未加载
-        </button>
-      )}
+        <Separator orientation="vertical" className="h-3.5" />
 
-      {currentProfile && (
-        <button
-          type="button"
-          onClick={() => void copyCurrentProfile()}
-          className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 transition-colors"
-          title="复制当前配置文件名"
-        >
-          <Copy size={11} />
-          配置文件：<span className="text-text">{currentProfile}</span>
-        </button>
-      )}
-
-      {settings.lastDeploymentSession && (
-        <span
-          className={`rounded px-1.5 py-0.5 ${
-            lastDeployedOrderStatus.tone === 'ok'
-              ? 'bg-success/10 text-success'
-              : lastDeployedOrderStatus.tone === 'warning'
-                ? 'bg-warning/10 text-warning'
-                : 'bg-info/10 text-info'
-          }`}
-          title={`${formatLastDeploymentSummary(settings.lastDeploymentSession)}\n${lastDeployedOrderStatus.detail}\n${settings.lastDeploymentSession.backupPath}`}
-        >
-          最近部署：{lastDeployedOrderStatus.title}
+        <span className="text-muted-foreground tabular-nums">
+          已激活模组 <strong className="text-foreground">{activeMods.length}</strong> · 未激活模组{' '}
+          <strong className="text-foreground">{inactiveMods.length}</strong>
         </span>
-      )}
 
-      {lastOrderSnapshot && (
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={restoreSnapshot}
-            className="rounded bg-warning/10 px-1.5 py-0.5 text-warning hover:bg-warning/15 transition-colors"
-            title={`${lastOrderSnapshot.referenceName} · ${new Date(lastOrderSnapshot.createdAt).toLocaleString()}`}
-          >
-            顺序快照：{lastOrderSnapshot.reason}
-          </button>
-          {orderSnapshots.length > 1 && (
-            <button
-              ref={snapshotButtonRef}
-              type="button"
-              onClick={() => setSnapshotMenuOpen((open) => !open)}
-              className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-warning hover:bg-warning/10 transition-colors"
-              title="查看最近顺序快照历史"
-            >
-              <History size={11} />
-              {orderSnapshots.length}
-            </button>
-          )}
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={openLogs}
-        className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-surface-2 transition-colors min-w-0"
-        title="打开应用日志"
-      >
-        <ScrollText size={11} />
-        <span>
-          日志：<span className="text-text">{logs.length}</span>
-        </span>
-        {latestLog && (
-          <span className="max-w-64 truncate text-text-faint">
-            [{formatLogTimestamp(latestLog.timestamp)}] {latestLog.message}
-          </span>
+        {metrics.overrideCount > 0 && (
+          <Badge variant="warning" className="tabular-nums">
+            <Layers className="size-3" /> 覆盖模组 {metrics.overrideCount}
+          </Badge>
         )}
-      </button>
-      {snapshotDropdown}
-    </div>
+
+        <Badge variant="outline" className="font-mono text-[10px]">
+          {settings.modSettingsSchemaMode === 'patch6' ? 'Patch 6 模式' : 'Patch 7/8 标准'}
+        </Badge>
+
+        {hasFilters && (
+          <Button
+            variant="outline"
+            size="xs"
+            className="h-5 px-2 text-[10px] text-primary"
+            onClick={() => {
+              setActiveFilter('')
+              setInactiveFilter('')
+            }}
+          >
+            <FilterX className="size-3" /> 清除双栏筛选
+          </Button>
+        )}
+      </div>
+
+      {/* 右侧诊断、恢复点、命令面板与日志 */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        <Button
+          variant="outline"
+          size="xs"
+          className="h-6 gap-1 px-2"
+          onClick={openCommandPalette}
+          title="打开全局命令面板与模组快速跳转 (Ctrl+K)"
+        >
+          <Command className="size-3 text-primary" /> 命令面板
+          <span className="font-mono text-[10px] text-muted-foreground">Ctrl+K</span>
+        </Button>
+
+        <Button
+          variant="outline"
+          size="xs"
+          className="h-6 gap-1 px-2"
+          onClick={openShareReport}
+          title="导出 Markdown / BBCode / JSON 社区排障顺序报告"
+        >
+          <FileSpreadsheet className="size-3" /> 排障报告
+        </Button>
+
+        {orderSnapshots.length > 0 && (
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button variant="outline" size="xs" className="h-6 gap-1 px-2 tabular-nums">
+                <History className="size-3 text-primary" /> 顺序恢复点 ({orderSnapshots.length})
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent align="end" className="w-76 p-2 space-y-2">
+              <div className="flex items-center justify-between px-1">
+                <span className="text-xs font-semibold text-foreground">内存顺序恢复点</span>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  className="h-5 px-1.5 text-[10px] text-destructive hover:text-destructive"
+                  onClick={clearOrderSnapshots}
+                >
+                  <Trash2 className="size-2.5" /> 清空
+                </Button>
+              </div>
+              <ScrollArea className="max-h-52">
+                <div className="space-y-1 pr-1">
+                  {orderSnapshots.map((snap) => (
+                    <Button
+                      key={snap.id}
+                      variant="ghost"
+                      size="xs"
+                      className="h-auto w-full flex-col items-start gap-0.5 px-2 py-1.5 text-left"
+                      onClick={() => {
+                        if (restoreOrderSnapshot(snap.id)) {
+                          addAlert('success', `已回滚至顺序恢复点：${snap.reason}`)
+                        }
+                      }}
+                    >
+                      <span className="w-full truncate text-xs font-medium text-foreground">
+                        {snap.reason}
+                      </span>
+                      <span className="text-[10px] text-muted-foreground tabular-nums">
+                        {new Date(snap.createdAt).toLocaleTimeString('zh-CN')} ·{' '}
+                        {snap.order.order.length} 项模组
+                      </span>
+                    </Button>
+                  ))}
+                </div>
+              </ScrollArea>
+            </PopoverContent>
+          </Popover>
+        )}
+
+        {missingMods.length > 0 && (
+          <Button
+            variant="danger"
+            size="xs"
+            className="h-6 gap-1 px-2 tabular-nums"
+            onClick={openMissingMods}
+          >
+            <AlertTriangle className="size-3" /> 缺失模组 ({missingMods.length})
+          </Button>
+        )}
+
+        {skippedMods.length > 0 && (
+          <Button
+            variant="outline"
+            size="xs"
+            className="h-6 gap-1 border-warning/40 bg-warning/12 px-2 text-warning hover:bg-warning/20 tabular-nums"
+            onClick={openSkippedMods}
+          >
+            <FileWarning className="size-3" /> 跳过模组 ({skippedMods.length})
+          </Button>
+        )}
+
+        <Button
+          variant="outline"
+          size="xs"
+          onClick={openModHealth}
+          className={`h-6 gap-1 px-2 tabular-nums ${
+            metrics.issueCount > 0 || metrics.modFixerCount > 0
+              ? 'border-warning/45 bg-warning/12 text-warning hover:bg-warning/20'
+              : 'border-success/35 bg-success/10 text-success hover:bg-success/20'
+          }`}
+        >
+          {metrics.issueCount > 0 || metrics.modFixerCount > 0 ? (
+            <>
+              <ShieldAlert className="size-3" /> 模组健康检查 ({metrics.issueCount + metrics.modFixerCount})
+            </>
+          ) : (
+            <>
+              <ShieldCheck className="size-3" /> 模组健康检查
+            </>
+          )}
+        </Button>
+
+        {modUpdatesCount > 0 && (
+          <Button
+            variant="outline"
+            size="xs"
+            className="h-6 gap-1 border-info/40 bg-info/12 px-2 text-info hover:bg-info/20 tabular-nums"
+            onClick={() => setTab('updates')}
+          >
+            <BellDot className="size-3" /> 可更新 ({modUpdatesCount})
+          </Button>
+        )}
+
+        <Button
+          variant="secondary"
+          size="xs"
+          className="h-6 gap-1 px-2 tabular-nums"
+          onClick={openLogs}
+        >
+          <ScrollText className="size-3" /> 日志 ({logs.length})
+        </Button>
+      </div>
+    </footer>
   )
 }

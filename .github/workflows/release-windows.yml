@@ -1,0 +1,120 @@
+name: Build & Release Windows Installers
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      release_channel:
+        description: '构建发布渠道 (stable / nightly)'
+        required: false
+        default: 'stable'
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows-installer:
+    name: Build Windows x64 Installers (.exe NSIS + .msi WiX)
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun Runtime
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup .NET 8 SDK (C# LSLib + SharpCompress Sidecar)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Rust Stable Toolchain (x86_64-pc-windows-msvc)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Rust Target Directory
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+
+      - name: Install Frontend Dependencies
+        run: bun install
+
+      - name: Run Frontend Unit Tests
+        run: bun test ./src
+
+      - name: Build & Stage .NET 8 Sidecar + Smoke Test
+        run: |
+          bun run sidecar:build
+          bun run sidecar:smoke
+
+      - name: Detect Optional Tauri Updater Signing Key
+        id: signing
+        shell: pwsh
+        env:
+          SIGN_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
+        run: |
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGN_KEY) -and -not [string]::IsNullOrWhiteSpace($env:UPDATER_PUBKEY)) {
+            Write-Host "检测到签名密钥与公钥，启用在线自动更新签名模式 (tauri.updater.conf.json)"
+            $confPath = "src-tauri/tauri.updater.conf.json"
+            $json = Get-Content $confPath -Raw | ConvertFrom-Json
+            $json.plugins.updater.pubkey = $env:UPDATER_PUBKEY.Trim()
+            $json | ConvertTo-Json -Depth 10 | Set-Content $confPath -Encoding UTF8
+            "has_key=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "tauri_args=--target x86_64-pc-windows-msvc --config src-tauri/tauri.updater.conf.json" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            Write-Host "未配置 TAURI_SIGNING_PRIVATE_KEY，启用零密钥直出安装包模式 (NSIS .exe + WiX .msi)"
+            "has_key=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+            "tauri_args=--target x86_64-pc-windows-msvc" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+      - name: Build Windows Installers (Manual Workflow Dispatch)
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          if ("${{ steps.signing.outputs.has_key }}" -eq "true") {
+            bunx tauri build --target x86_64-pc-windows-msvc --config src-tauri/tauri.updater.conf.json
+          } else {
+            bunx tauri build --target x86_64-pc-windows-msvc
+          }
+
+      - name: Build & Publish GitHub Release (Tag v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: tauri-apps/tauri-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        with:
+          tagName: ${{ github.ref_name }}
+          releaseName: 'BG3模组管理器 ${{ github.ref_name }}'
+          releaseBody: |
+            ## BG3模组管理器 ${{ github.ref_name }} (Windows x64)
+            - **推荐下载**：`BG3模组管理器_*_x64-setup.exe`（NSIS 简体中文/英文向导安装包，内置 .NET 8 独立运行时、LSLib 与 SharpCompress 多格式解包引擎，无需额外安装运行库）
+            - **企业/静默部署**：`BG3模组管理器_*_x64_zh-CN.msi`（WiX 标准 Windows Installer 安装包）
+          releaseDraft: false
+          prerelease: false
+          args: ${{ steps.signing.outputs.tauri_args }}
+          uploadUpdaterJson: ${{ steps.signing.outputs.has_key == 'true' }}
+
+      - name: Upload Windows Installer Artifacts (.exe & .msi)
+        uses: actions/upload-artifact@v4
+        with:
+          name: BG3ModManager-Windows-x64-Installers
+          if-no-files-found: error
+          retention-days: 30
+          path: |
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/nsis/*.exe
+            src-tauri/target/x86_64-pc-windows-msvc/release/bundle/msi/*.msi
+            src-tauri/target/release/bundle/nsis/*.exe
+            src-tauri/target/release/bundle/msi/*.msi

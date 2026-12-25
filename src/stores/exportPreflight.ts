@@ -97,7 +97,7 @@ function findDuplicateUuidEntries(mods: ModData[]) {
   for (const mod of mods) {
     const key = normalizeUuid(mod.uuid)
     if (!key) continue
-    grouped.set(key, [...(grouped.get(key) ?? []), mod])
+    const bucket = grouped.get(key); if (bucket) bucket.push(mod); else grouped.set(key, [mod])
   }
 
   return Array.from(grouped.entries())
@@ -118,7 +118,7 @@ function findDuplicateFileEntries(mods: ModData[]) {
   for (const mod of mods) {
     const key = normalizeFileName(mod.fileName)
     if (!key) continue
-    grouped.set(key, [...(grouped.get(key) ?? []), mod])
+    const bucket = grouped.get(key); if (bucket) bucket.push(mod); else grouped.set(key, [mod])
   }
 
   return Array.from(grouped.entries())
@@ -139,7 +139,7 @@ function findDuplicateFolderEntries(mods: ModData[]) {
   for (const mod of mods) {
     const key = normalizeFolder(mod.folder)
     if (!key) continue
-    grouped.set(key, [...(grouped.get(key) ?? []), mod])
+    const bucket = grouped.get(key); if (bucket) bucket.push(mod); else grouped.set(key, [mod])
   }
 
   return Array.from(grouped.entries())

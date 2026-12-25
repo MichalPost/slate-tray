@@ -1,86 +1,115 @@
-import { useState, useRef, useEffect } from 'react'
-import { ChevronDown, Sword, FolderOpen, Copy } from 'lucide-react'
+import { useState } from 'react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import { Check, ChevronDown, Compass, Copy, FolderOpen } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Badge } from '@/components/ui/badge'
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
+import { ScrollArea } from '@/components/ui/scroll-area'
 import { useModStore } from '../../stores/modStore'
+import { useUIStore } from '../../stores/uiStore'
 import { settingsApi } from '../../api/tauri-api'
 
 export function CampaignSelector() {
-  const { adventureMods, selectedAdventureModUuid, setSelectedAdventureMod } = useModStore()
+  const { adventureMods, selectedAdventureMod, setSelectedAdventureMod } = useModStore()
+  const { addAlert } = useUIStore()
   const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
 
-  const selected = adventureMods.find((m) => m.uuid === selectedAdventureModUuid)
+  if (adventureMods.length === 0) {
+    return (
+      <Badge variant="outline" className="h-7 gap-1.5 px-2.5 text-xs">
+        <Compass className="size-3.5 text-primary" />
+        <span>战役: 默认主战役 (GustavX)</span>
+      </Badge>
+    )
+  }
 
-  useEffect(() => {
-    if (!open) return
-    function handler(e: MouseEvent) {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', handler)
-    return () => document.removeEventListener('mousedown', handler)
-  }, [open])
-
-  if (adventureMods.length === 0) return null
+  const current =
+    adventureMods.find((m) => m.uuid === selectedAdventureMod) ?? adventureMods[0] ?? null
 
   return (
-    <div ref={ref} className="relative flex items-center gap-1">
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-1.5 px-2.5 py-1.5 bg-surface-2 hover:bg-border border border-border rounded text-xs text-text transition-colors min-w-28 max-w-44"
-      >
-        <Sword size={11} className="text-accent shrink-0" />
-        <span className="flex-1 truncate text-left">{selected?.name || '默认战役'}</span>
-        <ChevronDown size={12} />
-      </button>
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <Button
+          variant="outline"
+          size="sm"
+          className="h-7 max-w-[14rem] justify-between gap-1.5 px-2.5"
+          title="选择主战役或第三方自定义冒险战役模块"
+        >
+          <span className="flex items-center gap-1.5 truncate">
+            <Compass className="size-3.5 text-primary" />
+            <span className="text-[11px] text-muted-foreground">战役:</span>
+            <span className="truncate font-semibold text-foreground">
+              {current?.name || '默认主战役'}
+            </span>
+          </span>
+          <ChevronDown className="size-3 text-muted-foreground" />
+        </Button>
+      </PopoverTrigger>
 
-      {selected?.filePath && (
-        <>
-          <button
-            onClick={() => settingsApi.revealFile(selected.filePath!)}
-            title="打开当前战役模组位置"
-            className="p-1.5 rounded text-text-muted hover:text-text hover:bg-surface-2 transition-colors"
-          >
-            <FolderOpen size={13} />
-          </button>
-          <button
-            onClick={() => writeText(selected.filePath!).catch(() => {})}
-            title="复制当前战役模组路径"
-            className="p-1.5 rounded text-text-muted hover:text-text hover:bg-surface-2 transition-colors"
-          >
-            <Copy size={13} />
-          </button>
-        </>
-      )}
-
-      {open && (
-        <div className="absolute top-full mt-1 left-0 bg-surface border border-border rounded shadow-xl z-50 min-w-48">
-          <button
-            className={`w-full text-left px-3 py-2 text-xs hover:bg-surface-2 transition-colors ${
-              !selectedAdventureModUuid ? 'text-accent' : 'text-text'
-            }`}
-            onClick={() => {
-              setSelectedAdventureMod(null)
-              setOpen(false)
-            }}
-          >
-            默认战役
-          </button>
-          {adventureMods.map((mod) => (
-            <button
-              key={mod.uuid}
-              className={`w-full text-left px-3 py-2 text-xs hover:bg-surface-2 transition-colors ${
-                selectedAdventureModUuid === mod.uuid ? 'text-accent' : 'text-text'
-              }`}
-              onClick={() => {
-                setSelectedAdventureMod(mod.uuid)
-                setOpen(false)
-              }}
-            >
-              {mod.name}
-            </button>
-          ))}
+      <PopoverContent align="start" className="w-72 p-2 space-y-1.5">
+        <div className="flex items-center justify-between px-1">
+          <span className="text-xs font-semibold text-foreground">冒险战役模块</span>
+          <Badge variant="outline">{adventureMods.length}</Badge>
         </div>
-      )}
-    </div>
+
+        <ScrollArea className="max-h-56">
+          <div className="space-y-1 pr-1">
+            {adventureMods.map((mod) => {
+              const active = mod.uuid === current?.uuid
+              return (
+                <div
+                  key={mod.uuid}
+                  className={`flex items-center justify-between gap-1 rounded-lg px-1.5 py-1 ${
+                    active ? 'bg-primary/10' : 'hover:bg-muted/50'
+                  }`}
+                >
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="min-w-0 flex-1 justify-start truncate font-medium text-foreground hover:bg-transparent"
+                    onClick={() => {
+                      setSelectedAdventureMod(mod.uuid)
+                      setOpen(false)
+                    }}
+                  >
+                    {active && <Check className="size-3 text-primary" />}
+                    <span className="truncate">{mod.name}</span>
+                  </Button>
+
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      title="复制战役 UUID"
+                      onClick={() => {
+                        void writeText(mod.uuid)
+                          .then(() => addAlert('success', '已复制战役 UUID'))
+                          .catch(() => {})
+                      }}
+                    >
+                      <Copy className="size-3" />
+                    </Button>
+                    {mod.filePath && (
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        title="在资源管理器中定位战役文件"
+                        onClick={() => {
+                          if (mod.filePath) {
+                            void settingsApi.revealFile(mod.filePath).catch(() => {})
+                          }
+                        }}
+                      >
+                        <FolderOpen className="size-3" />
+                      </Button>
+                    )}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </ScrollArea>
+      </PopoverContent>
+    </Popover>
   )
 }

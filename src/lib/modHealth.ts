@@ -749,3 +749,13 @@ function cycleKey(cycle: string[]) {
 
   return rotations.sort()[0]
 }
+
+
+/**
+ * Patch 7 / Patch 8 废弃 ModFixer 检测：
+ * 拉瑞安已在 Patch 7+ 原生内置剧情重编译机制，残留独立或内嵌 ModFixer (ForceRecompile.txt / NRD_KillStory)
+ * 极易引发对话卡死、存档损坏或脚本冲突，需与正常 Script Extender (SCRIPTS) 严格区分提示。
+ */
+export function findObsoleteModFixerMods(mods: ModData[]): ModData[] {
+  return mods.filter((mod) => mod.osirisModStatus === 'MODFIXER')
+}

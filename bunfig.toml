@@ -1,0 +1,7 @@
+[install]
+exact = false
+peer = true
+
+[test]
+root = "./src"
+timeout = 15000

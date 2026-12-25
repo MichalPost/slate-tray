@@ -1,6 +1,8 @@
 import type { AppSettings } from '../types'
 
 export type KeybindingActionId =
+  | 'openCommandPalette'
+  | 'openShareReport'
   | 'importMod'
   | 'newOrder'
   | 'saveOrder'
@@ -54,9 +56,23 @@ export interface KeybindingDefinition {
 
 export const KEYBINDINGS: KeybindingDefinition[] = [
   {
+    id: 'openCommandPalette',
+    category: '全局导航',
+    label: '打开全局命令面板与模组快速定位',
+    defaultShortcut: 'Ctrl+K',
+    scope: 'global',
+  },
+  {
+    id: 'openShareReport',
+    category: '全局导航',
+    label: '生成社区排障顺序报告 (Markdown / BBCode / JSON)',
+    defaultShortcut: 'Ctrl+Shift+M',
+    scope: 'global',
+  },
+  {
     id: 'importMod',
     category: '文件',
-    label: '导入模组',
+    label: '导入模组 (.pak / .zip / .7z / .rar)',
     defaultShortcut: 'Ctrl+O',
     scope: 'global',
   },
@@ -98,7 +114,7 @@ export const KEYBINDINGS: KeybindingDefinition[] = [
   {
     id: 'compareCurrentOrder',
     category: '文件',
-    label: '对比当前顺序与已保存顺序',
+    label: '顺序对比',
     defaultShortcut: 'Ctrl+Shift+D',
     scope: 'global',
   },
@@ -127,7 +143,7 @@ export const KEYBINDINGS: KeybindingDefinition[] = [
   {
     id: 'importOrderFromZip',
     category: '文件',
-    label: '从压缩包导入顺序和模组',
+    label: '从压缩包导入顺序和模组 (.zip / .7z / .rar)',
     defaultShortcut: '',
     scope: 'global',
   },
@@ -177,14 +193,14 @@ export const KEYBINDINGS: KeybindingDefinition[] = [
   {
     id: 'focusActive',
     category: '编辑',
-    label: '聚焦已激活列表',
+    label: '聚焦已激活模组列表',
     defaultShortcut: '←',
     scope: 'mods',
   },
   {
     id: 'focusInactive',
     category: '编辑',
-    label: '聚焦未激活列表',
+    label: '聚焦未激活模组列表',
     defaultShortcut: '→',
     scope: 'mods',
   },
@@ -241,7 +257,7 @@ export const KEYBINDINGS: KeybindingDefinition[] = [
     id: 'openKeybindings',
     category: '设置',
     label: '快捷键设置',
-    defaultShortcut: 'Ctrl+K',
+    defaultShortcut: 'Ctrl+Shift+K',
     scope: 'global',
   },
   {
@@ -303,14 +319,14 @@ export const KEYBINDINGS: KeybindingDefinition[] = [
   {
     id: 'openVersionGenerator',
     category: '工具',
-    label: '打开 Version Generator',
+    label: '打开 Version64 生成器',
     defaultShortcut: 'Ctrl+G',
     scope: 'global',
   },
   {
     id: 'installScriptExtender',
     category: '工具',
-    label: '下载并安装 Script Extender',
+    label: '下载并安装脚本扩展器',
     defaultShortcut: 'Ctrl+Shift+Alt+T',
     scope: 'global',
   },

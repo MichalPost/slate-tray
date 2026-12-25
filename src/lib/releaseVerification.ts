@@ -1,47 +1,58 @@
-export type ReleaseVerificationOptions = {
-  includeBuild: boolean
-  includeSidecarSmoke: boolean
-  includeTauriTests: boolean
+export interface ReleaseVerificationOptions {
+  includeBuild?: boolean
+  includeSidecarSmoke?: boolean
+  includeTauriTests?: boolean
 }
 
-export function getReleaseVerificationCommands(options: ReleaseVerificationOptions) {
-  const steps = ['pnpm test:frontend', 'pnpm test:sidecar']
+export function getReleaseVerificationCommands(options: ReleaseVerificationOptions = {}): string[] {
+  const steps = ['bun test ./src', 'bun run sidecar:build']
 
-  if (options.includeTauriTests) {
-    steps.push('pnpm test:tauri')
+  if (options.includeTauriTests !== false) {
+    steps.push('bun run test:tauri')
   }
 
-  if (options.includeSidecarSmoke) {
-    steps.push('pnpm sidecar:smoke')
+  if (options.includeSidecarSmoke !== false) {
+    steps.push('bun run sidecar:smoke')
   }
 
   if (options.includeBuild) {
-    steps.push('pnpm tauri:build')
+    steps.push('bun run tauri:build')
   }
 
   return steps
 }
 
-export function formatReleaseVerificationChecklist(options: ReleaseVerificationOptions) {
-  return getReleaseVerificationCommands(options).join('\n')
+export function formatReleaseVerificationChecklist(
+  options: ReleaseVerificationOptions = {},
+): string {
+  const commands = getReleaseVerificationCommands(options)
+  return commands.map((cmd, idx) => `${idx + 1}. ${cmd}`).join('\n')
 }
 
-export function summarizeBuildArtifactCheck(result: {
+export interface BuildArtifactSummaryInput {
   releaseDirExists: boolean
   bundleDirExists: boolean
-  bundleEntryCount: number
-}) {
-  if (!result.releaseDirExists) {
-    return 'Tauri build did not produce src-tauri/target/release.'
-  }
+  installerFiles: string[]
+}
 
-  if (!result.bundleDirExists) {
-    return 'Tauri build did not produce src-tauri/target/release/bundle.'
+export function summarizeBuildArtifactCheck(input: BuildArtifactSummaryInput): {
+  ready: boolean
+  summary: string
+} {
+  if (!input.releaseDirExists) {
+    return {
+      ready: false,
+      summary: '未找到 src-tauri/target/release 构建输出目录',
+    }
   }
-
-  if (result.bundleEntryCount === 0) {
-    return 'Tauri build bundle directory is empty.'
+  if (!input.bundleDirExists || input.installerFiles.length === 0) {
+    return {
+      ready: false,
+      summary: '未在 src-tauri/target/release/bundle 中检测到 Windows 安装包 (.exe / .msi)',
+    }
   }
-
-  return `Tauri build artifacts verified (${result.bundleEntryCount} bundle entries).`
+  return {
+    ready: true,
+    summary: `已就绪：检测到 ${input.installerFiles.length} 个安装包产物 (${input.installerFiles.join(', ')})`,
+  }
 }

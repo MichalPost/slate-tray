@@ -1,13 +1,18 @@
 use crate::models::load_order::LoadOrder;
 use crate::models::mod_data::ModData;
 use crate::commands::profile_commands::validate_load_order_file_path_in_dir;
+use crate::services::http_client::shared_http_client;
 use crate::services::sidecar::call_sidecar;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use tokio::sync::Semaphore;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use tauri::{AppHandle, Manager};
+use std::ffi::OsStr;
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System};
+use tauri::{AppHandle, Emitter, Manager};
 
 #[tauri::command]
 pub async fn load_mods(
@@ -39,6 +44,57 @@ pub struct SkippedModInfo {
 pub struct LoadModsResult {
     pub mods: Vec<ModData>,
     pub skipped: Vec<SkippedModInfo>,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PakFileConflictEntry {
+    pub virtual_path: String,
+    pub pak_file_names: Vec<String>,
+    pub winner_pak_file_name: String,
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanPakConflictsResult {
+    pub scanned_pak_count: usize,
+    pub conflict_file_count: usize,
+    pub conflicts: Vec<PakFileConflictEntry>,
+}
+
+#[tauri::command]
+pub async fn scan_pak_conflicts(
+    app: AppHandle,
+    mods_path: String,
+    active_pak_files: Option<Vec<String>>,
+) -> Result<ScanPakConflictsResult, String> {
+    call_sidecar(
+        &app,
+        "scan_pak_conflicts",
+        json!({
+            "mods_path": mods_path,
+            "active_pak_files": active_pak_files.unwrap_or_default()
+        }),
+    )
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn check_bg3_running() -> Result<bool, String> {
+    tokio::task::spawn_blocking(|| {
+        let refreshes = RefreshKind::nothing().with_processes(ProcessRefreshKind::nothing());
+        let mut sys = System::new_with_specifics(refreshes)
+            .map_err(|e| format!("初始化系统进程探针失败: {e}"))?;
+        sys.refresh_processes(ProcessesToUpdate::All, true);
+
+        let running = ["bg3.exe", "bg3_dx11.exe", "bg3", "bg3_dx11"]
+            .iter()
+            .any(|name| sys.processes_by_exact_name(OsStr::new(name)).next().is_some());
+        Ok(running)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -105,13 +161,19 @@ pub async fn launch_game_with_options(
         "Steam" => {
             let launch_args =
                 build_game_launch_args(&options.game_launch_params, options.game_story_log_enabled);
-            open::that(build_steam_launch_url(&launch_args)).map_err(|e| e.to_string())?;
+            tauri_plugin_opener::open_url(build_steam_launch_url(&launch_args), None::<&str>).map_err(|e| e.to_string())?;
         }
         "Custom" => {
             if options.custom_launch_action.trim().is_empty() {
                 return Err("未配置自定义启动命令".to_string());
             }
-            spawn_command(&options.custom_launch_action, &options.custom_launch_args)?;
+            let extra = build_game_launch_args(&options.game_launch_params, options.game_story_log_enabled);
+            let combined_args = match (options.custom_launch_args.trim(), extra.trim()) {
+                ("", e) => e.to_string(),
+                (c, "") => c.to_string(),
+                (c, e) => format!("{c} {e}"),
+            };
+            spawn_command(&options.custom_launch_action, &combined_args)?;
         }
         _ => {
             let exe_path = resolve_game_exe(&options.game_executable_path, options.launch_dx11);
@@ -228,6 +290,9 @@ fn ensure_existing_directory(path: &str, label: &str) -> Result<PathBuf, String>
 
 fn spawn_command(program: &str, args: &str) -> Result<(), String> {
     let mut command = std::process::Command::new(program);
+    if let Some(parent_dir) = Path::new(program).parent().filter(|p| !p.as_os_str().is_empty() && p.is_dir()) {
+        command.current_dir(parent_dir);
+    }
     for arg in split_command_args(args) {
         command.arg(arg);
     }
@@ -368,6 +433,139 @@ pub enum ImportConflictPolicy {
     Rename,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Bg3InfoModMetadata {
+    pub uuid: String,
+    pub name: String,
+    pub folder: String,
+    pub author: String,
+    pub description: String,
+    pub version: String,
+    pub created: Option<String>,
+    pub group: Option<String>,
+    pub md5: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawBg3InfoJson {
+    #[serde(rename = "Mods", alias = "mods", default)]
+    mods: Vec<RawBg3InfoModEntry>,
+    #[serde(rename = "MD5", alias = "md5")]
+    md5: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RawBg3InfoModEntry {
+    #[serde(rename = "Author", alias = "author")]
+    author: Option<String>,
+    #[serde(rename = "Name", alias = "name")]
+    name: Option<String>,
+    #[serde(rename = "Folder", alias = "folder")]
+    folder: Option<String>,
+    #[serde(rename = "Version", alias = "version")]
+    version: Option<Value>,
+    #[serde(rename = "Description", alias = "description")]
+    description: Option<String>,
+    #[serde(rename = "UUID", alias = "uuid")]
+    uuid: Option<String>,
+    #[serde(rename = "Created", alias = "created")]
+    created: Option<String>,
+    #[serde(rename = "Group", alias = "group")]
+    group: Option<String>,
+}
+
+fn parse_bg3_info_json(contents: &str) -> Option<Vec<Bg3InfoModMetadata>> {
+    let clean = contents.trim_start_matches('\u{feff}');
+    let parsed: RawBg3InfoJson = serde_json::from_str(clean).ok()?;
+    if parsed.mods.is_empty() {
+        return None;
+    }
+    let root_md5 = parsed.md5;
+    let items = parsed
+        .mods
+        .into_iter()
+        .map(|entry| {
+            let version = match entry.version {
+                Some(Value::String(s)) => s,
+                Some(Value::Number(n)) => n.to_string(),
+                _ => String::new(),
+            };
+            Bg3InfoModMetadata {
+                uuid: entry.uuid.unwrap_or_default().trim().to_string(),
+                name: entry.name.unwrap_or_default().trim().to_string(),
+                folder: entry.folder.unwrap_or_default().trim().to_string(),
+                author: entry.author.unwrap_or_default().trim().to_string(),
+                description: entry.description.unwrap_or_default().trim().to_string(),
+                version,
+                created: entry.created,
+                group: entry.group,
+                md5: root_md5.clone(),
+            }
+        })
+        .collect::<Vec<_>>();
+    Some(items)
+}
+
+pub fn infer_nexus_mod_id_from_archive_name(path_or_name: &str) -> Option<u64> {
+    let stem = Path::new(path_or_name)
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or(path_or_name);
+    // Nexus standard filename pattern: ModName-<modId>-<ver>-<timestamp>
+    let parts: Vec<&str> = stem.split('-').collect();
+    if parts.len() >= 3 {
+        for candidate in &parts[1..] {
+            if candidate.len() >= 2
+                && candidate.len() <= 7
+                && candidate.chars().all(|c| c.is_ascii_digit())
+                && let Ok(id) = candidate.parse::<u64>()
+                && id > 0
+            {
+                return Some(id);
+            }
+        }
+    }
+    None
+}
+
+fn is_zip_archive_path(path: &str) -> bool {
+    Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("zip"))
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SidecarArchiveJsonPayload {
+    entry_name: String,
+    content: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SidecarArchiveInspectResult {
+    entries: Vec<String>,
+    json_files: Vec<SidecarArchiveJsonPayload>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SidecarExtractedPakFile {
+    #[allow(dead_code)]
+    entry_name: String,
+    file_name: String,
+    extracted_path: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SidecarArchiveExtractResult {
+    extracted_paks: Vec<SidecarExtractedPakFile>,
+    json_files: Vec<SidecarArchiveJsonPayload>,
+}
+
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportPreflightResult {
@@ -378,6 +576,8 @@ pub struct ImportPreflightResult {
     pub load_order_file_names: Vec<String>,
     pub preferred_load_order_file_name: Option<String>,
     pub invalid_entries: Vec<String>,
+    pub info_metadata: Vec<Bg3InfoModMetadata>,
+    pub inferred_nexus_mod_id: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -388,8 +588,34 @@ pub struct PakImportPreflightResult {
 }
 
 #[tauri::command]
-pub async fn inspect_import_archive(zip_path: String, mods_path: String) -> Result<ImportPreflightResult, String> {
-    inspect_import_archive_contents(&zip_path, &mods_path)
+pub async fn inspect_import_archive(
+    app: AppHandle,
+    zip_path: String,
+    mods_path: String,
+) -> Result<ImportPreflightResult, String> {
+    if is_zip_archive_path(&zip_path) {
+        return tokio::task::spawn_blocking(move || {
+            inspect_import_archive_contents(&zip_path, &mods_path)
+        })
+        .await
+        .map_err(|e| e.to_string())?;
+    }
+
+    let sidecar_res: SidecarArchiveInspectResult = call_sidecar(
+        &app,
+        "inspect_archive",
+        json!({ "archive_path": zip_path }),
+    )
+    .await
+    .map_err(|e| format!("解析压缩包失败：{e}"))?;
+
+    let json_pairs = sidecar_res
+        .json_files
+        .into_iter()
+        .map(|j| (j.entry_name, j.content))
+        .collect::<Vec<_>>();
+
+    summarize_archive_preflight(&zip_path, &mods_path, sidecar_res.entries, &json_pairs)
 }
 
 #[tauri::command]
@@ -445,9 +671,35 @@ where
 fn inspect_import_archive_contents(zip_path: &str, mods_path: &str) -> Result<ImportPreflightResult, String> {
     let file = std::fs::File::open(zip_path).map_err(|e| e.to_string())?;
     let mut archive = zip::ZipArchive::new(file).map_err(|e| e.to_string())?;
+    let mut entries = Vec::with_capacity(archive.len());
+    let mut json_pairs = Vec::new();
+
+    for index in 0..archive.len() {
+        let mut entry = archive.by_index(index).map_err(|e| e.to_string())?;
+        if entry.is_dir() {
+            continue;
+        }
+        let name = entry.name().to_string();
+        if name.to_ascii_lowercase().ends_with(".json") && entry.size() <= 2 * 1024 * 1024 {
+            let mut text = String::new();
+            if entry.read_to_string(&mut text).is_ok() {
+                json_pairs.push((name.clone(), text));
+            }
+        }
+        entries.push(name);
+    }
+
+    summarize_archive_preflight(zip_path, mods_path, entries, &json_pairs)
+}
+
+fn summarize_archive_preflight(
+    archive_path: &str,
+    mods_path: &str,
+    archive_entries: Vec<String>,
+    json_pairs: &[(String, String)],
+) -> Result<ImportPreflightResult, String> {
     std::fs::create_dir_all(mods_path).map_err(|e| e.to_string())?;
 
-    let mut archive_entries = Vec::new();
     let mut pak_file_names = Vec::new();
     let mut conflicting_pak_file_names = Vec::new();
     let mut duplicate_pak_file_names = Vec::new();
@@ -455,17 +707,19 @@ fn inspect_import_archive_contents(zip_path: &str, mods_path: &str) -> Result<Im
     let mut load_order_file_names = Vec::new();
     let mut preferred_load_order_file_name: Option<String> = None;
     let mut invalid_entries = Vec::new();
+    let mut info_metadata = Vec::new();
 
-    for index in 0..archive.len() {
-        let entry = archive.by_index(index).map_err(|e| e.to_string())?;
-        let name = entry.name().to_string();
-        archive_entries.push(name.clone());
+    let json_map: std::collections::HashMap<&str, &str> = json_pairs
+        .iter()
+        .map(|(k, v)| (k.as_str(), v.as_str()))
+        .collect();
 
+    for name in &archive_entries {
         if name.to_lowercase().ends_with(".pak") {
-            let file_name = Path::new(&name)
+            let file_name = Path::new(name)
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
-                .unwrap_or(name.clone());
+                .unwrap_or_else(|| name.clone());
             match validate_pak_basename(&file_name) {
                 Ok(valid_name) => {
                     if !seen_pak_names.insert(valid_name.to_ascii_lowercase()) {
@@ -476,18 +730,26 @@ fn inspect_import_archive_contents(zip_path: &str, mods_path: &str) -> Result<Im
                     }
                     pak_file_names.push(valid_name);
                 }
-                Err(_) => invalid_entries.push(name),
+                Err(_) => invalid_entries.push(name.clone()),
             }
             continue;
         }
 
         if name.to_lowercase().ends_with(".json") {
-            let file_name = Path::new(&name)
+            let file_name = Path::new(name)
                 .file_name()
                 .and_then(|value| value.to_str())
                 .map(str::to_string)
-                .unwrap_or(name.clone());
-            if preferred_load_order_file_name.is_none() || name.eq_ignore_ascii_case("load-order.json") {
+                .unwrap_or_else(|| name.clone());
+            if file_name.eq_ignore_ascii_case("info.json") {
+                if let Some(raw) = json_map.get(name.as_str())
+                    && let Some(mut parsed) = parse_bg3_info_json(raw)
+                {
+                    info_metadata.append(&mut parsed);
+                }
+                continue;
+            }
+            if preferred_load_order_file_name.is_none() || file_name.eq_ignore_ascii_case("load-order.json") {
                 preferred_load_order_file_name = Some(file_name.clone());
             }
             load_order_file_names.push(file_name);
@@ -502,6 +764,8 @@ fn inspect_import_archive_contents(zip_path: &str, mods_path: &str) -> Result<Im
         load_order_file_names,
         preferred_load_order_file_name,
         invalid_entries,
+        info_metadata,
+        inferred_nexus_mod_id: infer_nexus_mod_id_from_archive_name(archive_path),
     })
 }
 
@@ -573,31 +837,34 @@ pub async fn export_order_to_zip(
     mods_path: String,
     load_order: Option<LoadOrder>,
 ) -> Result<usize, String> {
-    let pak_files = resolve_export_pak_files(&mods_path, &pak_file_names)?;
-    let file = std::fs::File::create(&output_path).map_err(|e| e.to_string())?;
-    let mut zip = zip::ZipWriter::new(file);
-    let options = zip::write::SimpleFileOptions::default()
-        .compression_method(zip::CompressionMethod::Deflated);
+    tokio::task::spawn_blocking(move || {
+        let pak_files = resolve_export_pak_files(&mods_path, &pak_file_names)?;
+        let file = std::fs::File::create(&output_path).map_err(|e| e.to_string())?;
+        let mut zip = zip::ZipWriter::new(file);
+        let options = zip::write::SimpleFileOptions::default()
+            .compression_method(zip::CompressionMethod::Deflated);
 
-    let mut count = 0usize;
-    for (pak_name, pak_path) in &pak_files {
-        let mut f = std::fs::File::open(pak_path).map_err(|e| e.to_string())?;
-        let mut buf = Vec::new();
-        f.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-        zip.start_file(pak_name, options)
-            .map_err(|e| e.to_string())?;
-        zip.write_all(&buf).map_err(|e| e.to_string())?;
-        count += 1;
-    }
-    if let Some(load_order) = load_order {
-        let order_file_name = load_order_archive_file_name(&load_order.name);
-        let manifest = serde_json::to_vec_pretty(&load_order).map_err(|e| e.to_string())?;
-        zip.start_file(order_file_name, options)
-            .map_err(|e| e.to_string())?;
-        zip.write_all(&manifest).map_err(|e| e.to_string())?;
-    }
-    zip.finish().map_err(|e| e.to_string())?;
-    Ok(count)
+        let mut count = 0usize;
+        for (pak_name, pak_path) in &pak_files {
+            let mut f = std::fs::File::open(pak_path).map_err(|e| e.to_string())?;
+            zip.start_file(pak_name, options)
+                .map_err(|e| e.to_string())?;
+            // 64KB 流式拷贝，杜绝 GB 级 .pak 一次性读入内存导致 OOM
+            std::io::copy(&mut f, &mut zip).map_err(|e| e.to_string())?;
+            count += 1;
+        }
+        if let Some(load_order) = load_order {
+            let order_file_name = load_order_archive_file_name(&load_order.name);
+            let manifest = serde_json::to_vec_pretty(&load_order).map_err(|e| e.to_string())?;
+            zip.start_file(order_file_name, options)
+                .map_err(|e| e.to_string())?;
+            zip.write_all(&manifest).map_err(|e| e.to_string())?;
+        }
+        zip.finish().map_err(|e| e.to_string())?;
+        Ok(count)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -682,6 +949,8 @@ pub struct ImportZipResult {
     pub load_order_file_name: Option<String>,
     pub archive_json_count: usize,
     pub skipped_json_count: usize,
+    pub info_metadata: Vec<Bg3InfoModMetadata>,
+    pub inferred_nexus_mod_id: Option<u64>,
 }
 
 #[derive(Debug, Serialize)]
@@ -699,17 +968,93 @@ pub async fn import_order_from_zip(
     mods_path: String,
     conflict_policy: Option<ImportConflictPolicy>,
 ) -> Result<ImportZipResult, String> {
-    import_order_from_zip_with_policy_and_validator(
-        zip_path,
-        mods_path,
-        conflict_policy.unwrap_or(ImportConflictPolicy::Fail),
-        |path| {
-            let handle = app.clone();
-            let path = path.to_string_lossy().to_string();
-            async move { validate_pak_with_sidecar(&handle, &path).await }
-        },
+    let policy = conflict_policy.unwrap_or(ImportConflictPolicy::Fail);
+    if is_zip_archive_path(&zip_path) {
+        return import_order_from_zip_with_policy_and_validator(
+            zip_path,
+            mods_path,
+            policy,
+            |path| {
+                let handle = app.clone();
+                let path = path.to_string_lossy().to_string();
+                async move { validate_pak_with_sidecar(&handle, &path).await }
+            },
+        )
+        .await;
+    }
+
+    import_non_zip_archive_with_sidecar(&app, &zip_path, &mods_path, policy).await
+}
+
+async fn import_non_zip_archive_with_sidecar(
+    app: &AppHandle,
+    archive_path: &str,
+    mods_path: &str,
+    conflict_policy: ImportConflictPolicy,
+) -> Result<ImportZipResult, String> {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or_default();
+    let staging_dir = std::env::temp_dir().join(format!("bg3mm-sc-extract-{stamp}"));
+    std::fs::create_dir_all(&staging_dir).map_err(|e| e.to_string())?;
+
+    let extract_res: Result<SidecarArchiveExtractResult, String> = call_sidecar(
+        app,
+        "extract_archive",
+        json!({
+            "archive_path": archive_path,
+            "output_dir": staging_dir.to_string_lossy().to_string(),
+        }),
     )
     .await
+    .map_err(|e| format!("Sidecar 解压压缩包失败：{e}"));
+
+    let extracted_data = match extract_res {
+        Ok(data) => data,
+        Err(err) => {
+            let _ = std::fs::remove_dir_all(&staging_dir);
+            return Err(err);
+        }
+    };
+
+    let mut pending = Vec::with_capacity(extracted_data.extracted_paks.len());
+    for item in extracted_data.extracted_paks {
+        let valid_name = match validate_pak_basename(&item.file_name) {
+            Ok(n) => n,
+            Err(e) => {
+                let _ = std::fs::remove_dir_all(&staging_dir);
+                return Err(e);
+            }
+        };
+        pending.push(PendingPakImport {
+            file_name: valid_name,
+            temp_path: Some(PathBuf::from(item.extracted_path)),
+        });
+    }
+
+    let json_pairs = extracted_data
+        .json_files
+        .into_iter()
+        .map(|j| (j.entry_name, j.content))
+        .collect::<Vec<_>>();
+
+    let finalize = finalize_extracted_archive_import(
+        archive_path,
+        mods_path,
+        conflict_policy,
+        pending,
+        &json_pairs,
+        |path| {
+            let handle = app.clone();
+            let p = path.to_string_lossy().to_string();
+            async move { validate_pak_with_sidecar(&handle, &p).await }
+        },
+    )
+    .await;
+
+    let _ = std::fs::remove_dir_all(&staging_dir);
+    finalize
 }
 
 async fn import_order_from_zip_with_policy_and_validator<F, Fut>(
@@ -749,14 +1094,13 @@ where
     std::fs::create_dir_all(&temp_dir).map_err(|e| e.to_string())?;
 
     let mut pending = Vec::new();
-    let mut archive_load_orders: Vec<ArchiveLoadOrder> = Vec::new();
-    let mut preferred_load_order_index: Option<usize> = None;
-    let mut archive_json_count = 0usize;
-    let mut skipped_json_count = 0usize;
+    let mut json_pairs: Vec<(String, String)> = Vec::new();
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| e.to_string())?;
+        if entry.is_dir() {
+            continue;
+        }
         let name = entry.name().to_string();
-        // 只提取 .pak 文件
         if name.to_lowercase().ends_with(".pak") {
             let file_name = Path::new(&name)
                 .file_name()
@@ -766,47 +1110,89 @@ where
             let temp_path = temp_pak_path_in(&temp_dir, &file_name);
             {
                 let mut out = std::fs::File::create(&temp_path).map_err(|e| e.to_string())?;
-                let mut buf = Vec::new();
-                entry.read_to_end(&mut buf).map_err(|e| e.to_string())?;
-                out.write_all(&buf).map_err(|e| e.to_string())?;
+                std::io::copy(&mut entry, &mut out).map_err(|e| e.to_string())?;
             }
             pending.push(PendingPakImport {
                 file_name,
                 temp_path: Some(temp_path),
             });
         } else if name.to_lowercase().ends_with(".json") {
-            archive_json_count += 1;
             let mut contents = String::new();
             entry.read_to_string(&mut contents).map_err(|e| e.to_string())?;
-            let Ok(mut order) = serde_json::from_str::<LoadOrder>(&contents) else {
-                skipped_json_count += 1;
-                continue;
-            };
-            let file_stem = Path::new(&name)
-                .file_stem()
-                .and_then(|value| value.to_str())
-                .map(str::to_string);
-            if let Some(stem) = file_stem.as_deref() {
-                order.name = stem.to_string();
-            }
-            order.file_path = None;
-            order.is_mod_settings = false;
-            let file_name = Path::new(&name)
-                .file_name()
-                .and_then(|value| value.to_str())
-                .map(str::to_string)
-                .unwrap_or_else(|| name.clone());
-            archive_load_orders.push(ArchiveLoadOrder { file_name, order });
-            let current_index = archive_load_orders.len() - 1;
-            if preferred_load_order_index.is_none() || name.eq_ignore_ascii_case("load-order.json") {
-                preferred_load_order_index = Some(current_index);
-            }
+            json_pairs.push((name, contents));
         }
     }
 
     drop(archive);
 
+    finalize_extracted_archive_import(
+        &zip_path,
+        &mods_path,
+        conflict_policy,
+        pending,
+        &json_pairs,
+        validator,
+    )
+    .await
+}
+
+async fn finalize_extracted_archive_import<F, Fut>(
+    archive_path: &str,
+    mods_path: &str,
+    conflict_policy: ImportConflictPolicy,
+    mut pending: Vec<PendingPakImport>,
+    json_pairs: &[(String, String)],
+    validator: F,
+) -> Result<ImportZipResult, String>
+where
+    F: Fn(PathBuf) -> Fut,
+    Fut: std::future::Future<Output = Result<(), String>>,
+{
+    std::fs::create_dir_all(mods_path).map_err(|e| e.to_string())?;
+
+    let mut archive_load_orders: Vec<ArchiveLoadOrder> = Vec::new();
+    let mut preferred_load_order_index: Option<usize> = None;
+    let mut archive_json_count = 0usize;
+    let mut skipped_json_count = 0usize;
+    let mut info_metadata: Vec<Bg3InfoModMetadata> = Vec::new();
+
+    for (name, contents) in json_pairs {
+        let base_name = Path::new(name)
+            .file_name()
+            .and_then(|v| v.to_str())
+            .unwrap_or(name.as_str());
+        if base_name.eq_ignore_ascii_case("info.json") {
+            if let Some(mut parsed) = parse_bg3_info_json(contents) {
+                info_metadata.append(&mut parsed);
+                continue;
+            }
+        }
+
+        archive_json_count += 1;
+        let clean = contents.trim_start_matches('\u{feff}');
+        let Ok(mut order) = serde_json::from_str::<LoadOrder>(clean) else {
+            skipped_json_count += 1;
+            continue;
+        };
+        let file_stem = Path::new(name)
+            .file_stem()
+            .and_then(|value| value.to_str())
+            .map(str::to_string);
+        if let Some(stem) = file_stem.as_deref() {
+            order.name = stem.to_string();
+        }
+        order.file_path = None;
+        order.is_mod_settings = false;
+        let file_name = base_name.to_string();
+        archive_load_orders.push(ArchiveLoadOrder { file_name: file_name.clone(), order });
+        let current_index = archive_load_orders.len() - 1;
+        if preferred_load_order_index.is_none() || file_name.eq_ignore_ascii_case("load-order.json") {
+            preferred_load_order_index = Some(current_index);
+        }
+    }
+
     if pending.is_empty() && archive_load_orders.is_empty() {
+        cleanup_pending_temp_files(&pending);
         return Err("压缩包中没有可导入的 .pak 文件或 .json 加载顺序".to_string());
     }
 
@@ -816,7 +1202,7 @@ where
             .as_ref()
             .ok_or_else(|| "临时文件状态无效".to_string())?
             .clone();
-        if let Err(message) = validator(temp_path.clone()).await {
+        if let Err(message) = validator(temp_path).await {
             cleanup_pending_temp_files(&pending);
             return Err(format!("{}：{}", pending[index].file_name, message));
         }
@@ -830,13 +1216,18 @@ where
             .as_ref()
             .ok_or_else(|| "临时文件状态无效".to_string())?
             .clone();
-        let dest = resolve_import_destination(Path::new(&mods_path), &pending[index].file_name, conflict_policy)?;
+        let dest = match resolve_import_destination(Path::new(mods_path), &pending[index].file_name, conflict_policy) {
+            Ok(d) => d,
+            Err(err) => {
+                cleanup_pending_temp_files(&pending);
+                return Err(err);
+            }
+        };
         let operation = classify_import_operation(&pending[index].file_name, &dest, conflict_policy);
-        if let Err(err) = std::fs::rename(&temp_path, &dest)
-            .or_else(|_| {
-                std::fs::copy(&temp_path, &dest)?;
-                std::fs::remove_file(&temp_path)
-            }) {
+        if let Err(err) = std::fs::rename(&temp_path, &dest).or_else(|_| {
+            std::fs::copy(&temp_path, &dest)?;
+            std::fs::remove_file(&temp_path)
+        }) {
             cleanup_pending_temp_files(&pending);
             return Err(err.to_string());
         }
@@ -846,19 +1237,19 @@ where
             .and_then(|name| name.to_str())
             .unwrap_or(&pending[index].file_name)
             .to_string();
-        extracted.push(imported_name);
+        extracted.push(imported_name.clone());
         import_operations.push(ImportOperationResult {
             source_file_name: pending[index].file_name.clone(),
-            final_file_name: extracted.last().cloned().unwrap_or_default(),
+            final_file_name: imported_name,
             operation,
         });
     }
+
     let load_orders = archive_load_orders
         .iter()
         .map(|entry| entry.order.clone())
         .collect::<Vec<_>>();
-    let preferred = preferred_load_order_index
-        .and_then(|index| archive_load_orders.get(index));
+    let preferred = preferred_load_order_index.and_then(|index| archive_load_orders.get(index));
 
     Ok(ImportZipResult {
         imported_file_names: extracted,
@@ -868,8 +1259,9 @@ where
         load_order_file_name: preferred.map(|entry| entry.file_name.clone()),
         archive_json_count,
         skipped_json_count,
+        info_metadata,
+        inferred_nexus_mod_id: infer_nexus_mod_id_from_archive_name(archive_path),
     })
-}
 
 fn classify_import_operation(
     source_file_name: &str,
@@ -1075,10 +1467,13 @@ fn validate_text_export_file_path(file_path: &str) -> Result<PathBuf, String> {
     let valid_extension = path
         .extension()
         .and_then(|ext| ext.to_str())
-        .map(|ext| ext.eq_ignore_ascii_case("txt") || ext.eq_ignore_ascii_case("tsv"))
-        == Some(true);
+        .is_some_and(|ext| {
+            ["txt", "tsv", "md", "bbcode", "json"]
+                .iter()
+                .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+        });
     if !valid_extension {
-        return Err("文本导出文件必须是 .txt 或 .tsv".to_string());
+        return Err("导出文件格式必须是 .txt、.tsv、.md、.bbcode 或 .json".to_string());
     }
     if path.file_name().and_then(|name| name.to_str()).is_none() {
         return Err("文本导出文件路径无效".to_string());
@@ -1087,6 +1482,286 @@ fn validate_text_export_file_path(file_path: &str) -> Result<PathBuf, String> {
         return Err("文本导出路径不能是文件夹".to_string());
     }
     Ok(path.to_path_buf())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParsedNxmLink {
+    pub game_domain: String,
+    pub mod_id: u64,
+    pub file_id: u64,
+    pub key: Option<String>,
+    pub expires: Option<String>,
+}
+
+pub fn parse_nxm_url(raw_url: &str) -> Result<ParsedNxmLink, String> {
+    let trimmed = raw_url.trim().trim_matches('"');
+    let Some(rest) = trimmed.strip_prefix("nxm://") else {
+        return Err("无效的 Nexus 深链：必须以 nxm:// 开头".to_string());
+    };
+    let (path_part, query_part) = match rest.split_once('?') {
+        Some((p, q)) => (p, Some(q)),
+        None => (rest, None),
+    };
+    let segments = path_part
+        .trim_matches('/')
+        .split('/')
+        .filter(|s| !s.is_empty())
+        .collect::<Vec<_>>();
+    // Expected: baldursgate3 / mods / {mod_id} / files / {file_id}
+    if segments.len() < 5 || !segments[1].eq_ignore_ascii_case("mods") || !segments[3].eq_ignore_ascii_case("files") {
+        return Err("无效的 nxm:// 链接结构（期望 nxm://baldursgate3/mods/<id>/files/<fileId>）".to_string());
+    }
+    let game_domain = segments[0].to_ascii_lowercase();
+    if game_domain != "baldursgate3" {
+        return Err(format!("此 nxm:// 链接属于游戏 {game_domain}，而非博德之门3 (baldursgate3)"));
+    }
+    let mod_id = segments[2]
+        .parse::<u64>()
+        .map_err(|_| "nxm:// 链接中的模组 ID 无效".to_string())?;
+    let file_id = segments[4]
+        .parse::<u64>()
+        .map_err(|_| "nxm:// 链接中的文件 ID 无效".to_string())?;
+
+    let mut key = None;
+    let mut expires = None;
+    if let Some(q) = query_part {
+        for pair in q.split('&') {
+            if let Some((k, v)) = pair.split_once('=') {
+                if k.eq_ignore_ascii_case("key") && !v.is_empty() {
+                    key = Some(v.to_string());
+                } else if k.eq_ignore_ascii_case("expires") && !v.is_empty() {
+                    expires = Some(v.to_string());
+                }
+            }
+        }
+    }
+
+    Ok(ParsedNxmLink {
+        game_domain,
+        mod_id,
+        file_id,
+        key,
+        expires,
+    })
+}
+
+#[derive(Debug, Deserialize)]
+struct NexusDownloadMirror {
+    #[serde(rename = "URI", alias = "uri")]
+    uri: String,
+    #[serde(default)]
+    short_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NxmDownloadProgressPayload {
+    pub mod_id: u64,
+    pub file_id: u64,
+    pub downloaded_bytes: u64,
+    pub total_bytes: Option<u64>,
+    pub phase: String,
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NxmImportResult {
+    pub nexus_mod_id: u64,
+    pub nexus_file_id: u64,
+    pub mirror_name: String,
+    pub imported_file_names: Vec<String>,
+    pub import_result: ImportZipResult,
+}
+
+#[tauri::command]
+pub async fn download_nxm_mod(
+    app: AppHandle,
+    nxm_url: String,
+    mods_path: String,
+    api_key: String,
+    conflict_policy: Option<ImportConflictPolicy>,
+) -> Result<NxmImportResult, String> {
+    let api_key = api_key.trim();
+    if api_key.is_empty() {
+        return Err("请先在「偏好设置 -> Nexus 平台」中配置有效的 Nexus Mods API 密钥".to_string());
+    }
+
+    let parsed = parse_nxm_url(&nxm_url)?;
+    let client = shared_http_client();
+
+    let mut endpoint = format!(
+        "https://api.nexusmods.com/v1/games/baldursgate3/mods/{}/files/{}/download_link.json",
+        parsed.mod_id, parsed.file_id
+    );
+    if let (Some(k), Some(exp)) = (&parsed.key, &parsed.expires) {
+        endpoint.push_str(&format!("?key={k}&expires={exp}"));
+    }
+
+    let link_resp = client
+        .get(&endpoint)
+        .header("apikey", api_key)
+        .send()
+        .await
+        .map_err(|e| format!("请求 Nexus 下载地址失败：{e}"))?;
+
+    if !link_resp.status().is_success() {
+        let status = link_resp.status();
+        let detail = link_resp.text().await.unwrap_or_default();
+        return Err(format!(
+            "Nexus API 拒绝生成下载链接 (HTTP {status})：请确认网页登录账号与 API 密钥一致，或重新点击网页上的 Mod Manager Download。{detail}"
+        ));
+    }
+
+    let mirrors: Vec<NexusDownloadMirror> = link_resp
+        .json()
+        .await
+        .map_err(|e| format!("解析 Nexus CDN 镜像列表失败：{e}"))?;
+    let mirror = mirrors
+        .into_iter()
+        .find(|m| !m.uri.trim().is_empty())
+        .ok_or_else(|| "Nexus API 未返回任何可用的 CDN 下载镜像".to_string())?;
+    let mirror_name = mirror.short_name.unwrap_or_else(|| "Nexus CDN".to_string());
+
+    let _ = app.emit(
+        "nxm:download-progress",
+        NxmDownloadProgressPayload {
+            mod_id: parsed.mod_id,
+            file_id: parsed.file_id,
+            downloaded_bytes: 0,
+            total_bytes: None,
+            phase: "connecting".to_string(),
+        },
+    );
+
+    let mut dl_resp = client
+        .get(&mirror.uri)
+        .send()
+        .await
+        .map_err(|e| format!("连接 Nexus CDN 失败：{e}"))?
+        .error_for_status()
+        .map_err(|e| format!("下载 Nexus 模组文件失败：{e}"))?;
+
+    let total_bytes = dl_resp.content_length();
+    let ext = infer_download_extension(&mirror.uri);
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis())
+        .unwrap_or_default();
+    let temp_file_path = std::env::temp_dir().join(format!(
+        "bg3mm-nxm-{}-{}-{stamp}.{ext}",
+        parsed.mod_id, parsed.file_id
+    ));
+
+    let mut out_file = std::fs::File::create(&temp_file_path)
+        .map_err(|e| format!("创建临时下载文件失败：{e}"))?;
+    let mut downloaded: u64 = 0;
+    let mut last_emit_bytes: u64 = 0;
+
+    while let Some(chunk) = dl_resp
+        .chunk()
+        .await
+        .map_err(|e| {
+            let _ = std::fs::remove_file(&temp_file_path);
+            format!("流式下载中断：{e}")
+        })?
+    {
+        if let Err(e) = out_file.write_all(&chunk) {
+            let _ = std::fs::remove_file(&temp_file_path);
+            return Err(format!("写入下载缓存失败：{e}"));
+        }
+        downloaded += chunk.len() as u64;
+        if downloaded - last_emit_bytes >= 256 * 1024 || Some(downloaded) == total_bytes {
+            last_emit_bytes = downloaded;
+            let _ = app.emit(
+                "nxm:download-progress",
+                NxmDownloadProgressPayload {
+                    mod_id: parsed.mod_id,
+                    file_id: parsed.file_id,
+                    downloaded_bytes: downloaded,
+                    total_bytes,
+                    phase: "downloading".to_string(),
+                },
+            );
+        }
+    }
+    drop(out_file);
+
+    let _ = app.emit(
+        "nxm:download-progress",
+        NxmDownloadProgressPayload {
+            mod_id: parsed.mod_id,
+            file_id: parsed.file_id,
+            downloaded_bytes: downloaded,
+            total_bytes,
+            phase: "extracting".to_string(),
+        },
+    );
+
+    let policy = conflict_policy.unwrap_or(ImportConflictPolicy::Overwrite);
+    let import_res = if ext.eq_ignore_ascii_case("pak") {
+        let dest = import_mod_from_file(
+            app.clone(),
+            temp_file_path.to_string_lossy().to_string(),
+            mods_path,
+            Some(policy),
+        )
+        .await;
+        let _ = std::fs::remove_file(&temp_file_path);
+        let dest_str = dest?;
+        let final_name = Path::new(&dest_str)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("imported.pak")
+            .to_string();
+        ImportZipResult {
+            imported_file_names: vec![final_name.clone()],
+            import_operations: vec![ImportOperationResult {
+                source_file_name: final_name.clone(),
+                final_file_name: final_name,
+                operation: "Imported".to_string(),
+            }],
+            load_order: None,
+            load_orders: vec![],
+            load_order_file_name: None,
+            archive_json_count: 0,
+            skipped_json_count: 0,
+            info_metadata: vec![],
+            inferred_nexus_mod_id: Some(parsed.mod_id),
+        }
+    } else {
+        let res = import_order_from_zip(
+            app.clone(),
+            temp_file_path.to_string_lossy().to_string(),
+            mods_path,
+            Some(policy),
+        )
+        .await;
+        let _ = std::fs::remove_file(&temp_file_path);
+        let mut unwrapped = res?;
+        unwrapped.inferred_nexus_mod_id = Some(parsed.mod_id);
+        unwrapped
+    };
+
+    Ok(NxmImportResult {
+        nexus_mod_id: parsed.mod_id,
+        nexus_file_id: parsed.file_id,
+        mirror_name,
+        imported_file_names: import_res.imported_file_names.clone(),
+        import_result: import_res,
+    })
+}
+
+fn infer_download_extension(uri: &str) -> String {
+    let path_part = uri.split('?').next().unwrap_or(uri).to_ascii_lowercase();
+    if path_part.ends_with(".tar.gz") {
+        return "tar.gz".to_string();
+    }
+    for ext in ["7z", "rar", "zip", "pak", "tgz"] {
+        if path_part.ends_with(&format!(".{ext}")) {
+            return ext.to_string();
+        }
+    }
+    "zip".to_string()
 }
 
 #[derive(Debug, Deserialize)]
@@ -1130,72 +1805,76 @@ pub async fn check_mod_updates(
         nexus_enabled: true,
         workshop_enabled: true,
     });
-    let client = reqwest::Client::builder()
-        .user_agent("BG3ModManager/2.0")
-        .timeout(Duration::from_secs(20))
-        .build()
-        .map_err(|e| e.to_string())?;
+    let client = shared_http_client();
+    let options = Arc::new(options);
+    let semaphore = Arc::new(Semaphore::new(6));
+    let mut handles = Vec::with_capacity(mods.len());
 
-    let mut results = Vec::new();
     for item in mods {
-        if let Some(id) = item.workshop_id.as_deref().filter(|v| !v.is_empty()) {
-            if !options.workshop_enabled {
-                results.push(UpdateCheckResult {
-                    uuid: item.uuid,
-                    name: item.name,
-                    source: "Steam".to_string(),
-                    status: "unsupported".to_string(),
-                    current_version: item.version,
-                    latest_version: None,
-                    url: None,
-                    message: Some("Steam Workshop 更新检查已在设置中关闭".to_string()),
-                });
-                continue;
-            }
-            let url = format!(
-                "https://steamcommunity.com/sharedfiles/filedetails/?id={}",
-                id
-            );
-            let status = inspect_steam_page(&client, &url).await;
-            results.push(UpdateCheckResult {
-                uuid: item.uuid,
-                name: item.name,
-                source: "Steam".to_string(),
-                status: status.0,
-                current_version: item.version,
-                latest_version: status.1,
-                url: Some(url),
-                message: status.2,
-            });
-        } else if let Some(id) = item.nexus_mod_id {
-            let url = format!("https://www.nexusmods.com/baldursgate3/mods/{}", id);
-            if !options.nexus_enabled {
-                results.push(UpdateCheckResult {
+        let options = Arc::clone(&options);
+        let semaphore = Arc::clone(&semaphore);
+        handles.push(tokio::spawn(async move {
+            let _permit = semaphore.acquire().await;
+            // 若同时绑定 Nexus 与 Steam，优先使用已启用的渠道（不再在 Steam 关闭时吞掉 Nexus 检查）
+            let has_nexus = item.nexus_mod_id.is_some();
+            let has_steam = item.workshop_id.as_deref().is_some_and(|v| !v.trim().is_empty());
+
+            if has_nexus && (options.nexus_enabled || !has_steam) {
+                let id = item.nexus_mod_id.unwrap();
+                let url = format!("https://www.nexusmods.com/baldursgate3/mods/{}", id);
+                if !options.nexus_enabled {
+                    return UpdateCheckResult {
+                        uuid: item.uuid,
+                        name: item.name,
+                        source: "Nexus".to_string(),
+                        status: "unsupported".to_string(),
+                        current_version: item.version,
+                        latest_version: None,
+                        url: Some(url),
+                        message: Some("Nexus Mods 更新检查已在设置中关闭".to_string()),
+                    };
+                }
+                let status = inspect_nexus(client, &url, id, options.nexus_api_key.as_deref()).await;
+                return UpdateCheckResult {
                     uuid: item.uuid,
                     name: item.name,
                     source: "Nexus".to_string(),
-                    status: "unsupported".to_string(),
+                    status: status.0,
                     current_version: item.version,
-                    latest_version: None,
+                    latest_version: status.1,
                     url: Some(url),
-                    message: Some("Nexus Mods 更新检查已在设置中关闭".to_string()),
-                });
-                continue;
+                    message: status.2,
+                };
             }
 
-            let status = inspect_nexus(&client, &url, id, options.nexus_api_key.as_deref()).await;
-            results.push(UpdateCheckResult {
-                uuid: item.uuid,
-                name: item.name,
-                source: "Nexus".to_string(),
-                status: status.0,
-                current_version: item.version,
-                latest_version: status.1,
-                url: Some(url),
-                message: status.2,
-            });
-        } else {
-            results.push(UpdateCheckResult {
+            if let Some(id) = item.workshop_id.as_deref().map(str::trim).filter(|v| !v.is_empty()) {
+                let url = format!("https://steamcommunity.com/sharedfiles/filedetails/?id={}", id);
+                if !options.workshop_enabled {
+                    return UpdateCheckResult {
+                        uuid: item.uuid,
+                        name: item.name,
+                        source: "Steam".to_string(),
+                        status: "unsupported".to_string(),
+                        current_version: item.version,
+                        latest_version: None,
+                        url: Some(url),
+                        message: Some("Steam Workshop 更新检查已在设置中关闭".to_string()),
+                    };
+                }
+                let status = inspect_steam_page(client, &url).await;
+                return UpdateCheckResult {
+                    uuid: item.uuid,
+                    name: item.name,
+                    source: "Steam".to_string(),
+                    status: status.0,
+                    current_version: item.version,
+                    latest_version: status.1,
+                    url: Some(url),
+                    message: status.2,
+                };
+            }
+
+            UpdateCheckResult {
                 uuid: item.uuid,
                 name: item.name,
                 source: "未知".to_string(),
@@ -1204,8 +1883,13 @@ pub async fn check_mod_updates(
                 latest_version: None,
                 url: None,
                 message: Some("缺少 Steam Workshop 或 Nexus Mods 标识".to_string()),
-            });
-        }
+            }
+        }));
+    }
+
+    let mut results = Vec::with_capacity(handles.len());
+    for handle in handles {
+        results.push(handle.await.map_err(|e| format!("并发更新检查任务异常：{e}"))?);
     }
     Ok(results)
 }
@@ -2072,13 +2756,52 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn export_order_to_text_rejects_non_text_extension() {
+    async fn export_order_to_text_rejects_unsafe_binary_extension() {
         let root = unique_temp_dir("bg3mm-export-text-extension");
-        let file_path = root.join("load-order.json");
+        let file_path = root.join("load-order.exe");
 
         let result = export_order_to_text("Example".to_string(), file_path.to_string_lossy().to_string()).await;
 
         assert!(result.unwrap_err().contains(".txt"));
+    }
+
+    #[tokio::test]
+    async fn export_order_to_text_allows_markdown_bbcode_and_json_reports() {
+        let root = unique_temp_dir("bg3mm-export-report-formats");
+        std::fs::create_dir_all(&root).unwrap();
+        for ext in ["md", "bbcode", "json"] {
+            let file_path = root.join(format!("modlist-report.{ext}"));
+            export_order_to_text("# Report".to_string(), file_path.to_string_lossy().to_string())
+                .await
+                .unwrap();
+            assert!(file_path.exists());
+        }
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn parse_nxm_url_extracts_bg3_mod_and_file_ids_with_tokens() {
+        let parsed = parse_nxm_url(
+            "nxm://baldursgate3/mods/9382/files/58124?key=AbC_123-xyz&expires=1798761600&user_id=42",
+        )
+        .unwrap();
+        assert_eq!(parsed.game_domain, "baldursgate3");
+        assert_eq!(parsed.mod_id, 9382);
+        assert_eq!(parsed.file_id, 58124);
+        assert_eq!(parsed.key.as_deref(), Some("AbC_123-xyz"));
+        assert_eq!(parsed.expires.as_deref(), Some("1798761600"));
+        assert!(parse_nxm_url("nxm://skyrimspecialedition/mods/1/files/2").is_err());
+    }
+
+    #[test]
+    fn parse_bg3_info_json_extracts_mod_metadata_and_root_md5() {
+        let raw = r#"{"Mods":[{"Author":"Norbyte","Name":"5eSpells","Folder":"5eSpells","Version":"36028797018963968","Description":"D&D 5e spells","UUID":"fb5f528d-4d48-4bf2-a668-2274d3cfba96"}],"MD5":"ef3fcba3f3684b3088ad1f9874d4957c"}"#;
+        let items = parse_bg3_info_json(raw).unwrap();
+        assert_eq!(items.len(), 1);
+        assert_eq!(items[0].author, "Norbyte");
+        assert_eq!(items[0].name, "5eSpells");
+        assert_eq!(items[0].md5.as_deref(), Some("ef3fcba3f3684b3088ad1f9874d4957c"));
+        assert_eq!(infer_nexus_mod_id_from_archive_name("5eSpells-125-2-1-0-1715000000.7z"), Some(125));
     }
 
     #[test]

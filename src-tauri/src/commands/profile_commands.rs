@@ -117,12 +117,20 @@ pub async fn write_mod_settings(
     file_path: String,
     profiles_path: String,
     mods: Vec<serde_json::Value>,
+    schema_mode: Option<String>,
+    game_data_path: Option<String>,
 ) -> Result<bool, String> {
     validate_modsettings_target(&profiles_path, &file_path)?;
     call_sidecar(
         &app,
         "write_mod_settings",
-        json!({ "file_path": file_path, "profiles_path": profiles_path, "mods": mods }),
+        json!({
+            "file_path": file_path,
+            "profiles_path": profiles_path,
+            "mods": mods,
+            "schema_mode": schema_mode.unwrap_or_else(|| "patch7_8".to_string()),
+            "game_data_path": game_data_path
+        }),
     )
     .await
     .map_err(|e| e.to_string())
@@ -145,44 +153,12 @@ pub async fn list_mod_settings_backups(
     file_path: String,
     profiles_path: String,
 ) -> Result<Vec<ModSettingsBackupInfo>, String> {
-    let path = validate_modsettings_target(&profiles_path, &file_path)?;
-    let profile_dir = path
-        .parent()
-        .ok_or_else(|| "modsettings.lsx 缺少父目录".to_string())?;
-    let mut backups = Vec::new();
-
-    for entry in std::fs::read_dir(profile_dir).map_err(|e| format!("读取备份目录失败：{e}"))? {
-        let entry = entry.map_err(|e| format!("读取备份文件失败：{e}"))?;
-        let backup_path = entry.path();
-        if !is_modsettings_backup_file(&backup_path) {
-            continue;
-        }
-
-        let metadata = entry
-            .metadata()
-            .map_err(|e| format!("读取备份文件信息失败：{e}"))?;
-        let file_name = backup_path
-            .file_name()
-            .and_then(|name| name.to_str())
-            .unwrap_or("modsettings.lsx.bak")
-            .to_string();
-        let modified = metadata
-            .modified()
-            .ok()
-            .and_then(system_time_secs)
-            .unwrap_or(0);
-        let created_at = backup_timestamp_from_name(&file_name).unwrap_or(modified);
-
-        backups.push(ModSettingsBackupInfo {
-            file_name,
-            file_path: backup_path.to_string_lossy().to_string(),
-            created_at,
-            size: metadata.len(),
-        });
-    }
-
-    backups.sort_by(|a, b| b.created_at.cmp(&a.created_at).then_with(|| b.file_name.cmp(&a.file_name)));
-    Ok(backups)
+    tokio::task::spawn_blocking(move || {
+        let path = validate_modsettings_target(&profiles_path, &file_path)?;
+        list_mod_settings_backups_blocking(&path)
+    })
+    .await
+    .map_err(|e| format!("备份扫描任务异常：{e}"))?
 }
 
 #[tauri::command]

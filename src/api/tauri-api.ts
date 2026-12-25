@@ -1,14 +1,18 @@
 import { invoke } from '@tauri-apps/api/core'
+import type { ModSettingsWriteBackEntry, RawModSettingsEntry } from '../lib/modSettingsOrder'
 import type {
   AppSettings,
   AppResources,
+  Bg3InfoModMetadata,
   DetectedPaths,
   DiagnosticsReport,
   LoadModsResult,
   LoadOrder,
   ModSettingsBackupInfo,
   ModData,
+  NexusUserValidationResult,
   ProfileCommandResult,
+  ScanPakConflictsResult,
   ScriptExtenderConfigExportResult,
   ScriptExtenderInstallResult,
   ScriptExtenderInstallStatus,
@@ -42,6 +46,8 @@ export interface ImportPreflightResult {
   loadOrderFileNames: string[]
   preferredLoadOrderFileName: string | null
   invalidEntries: string[]
+  infoMetadata?: Bg3InfoModMetadata[]
+  inferredNexusModId?: number | null
 }
 
 export interface PakImportPreflightResult {
@@ -57,11 +63,24 @@ export interface ImportZipResult {
   loadOrderFileName?: string | null
   archiveJsonCount: number
   skippedJsonCount: number
+  infoMetadata?: Bg3InfoModMetadata[]
+  inferredNexusModId?: number | null
+}
+
+export interface NxmImportResult {
+  nexusModId: number
+  nexusFileId: number
+  mirrorName: string
+  importedFileNames: string[]
+  importResult: ImportZipResult
 }
 
 export const modApi = {
   loadMods: (modsPath: string, gameDataPath: string) =>
     invoke<LoadModsResult>('load_mods', { modsPath, gameDataPath }),
+  scanPakConflicts: (modsPath: string, activePakFiles?: string[]) =>
+    invoke<ScanPakConflictsResult>('scan_pak_conflicts', { modsPath, activePakFiles }),
+  checkBg3Running: () => invoke<boolean>('check_bg3_running'),
   openModFolder: (modsPath: string) => invoke<void>('open_mod_folder', { modsPath }),
   openGameFolder: (gameExePath: string) => invoke<void>('open_game_folder', { gameExePath }),
   openLogsFolder: (logsPath: string) => invoke<void>('open_logs_folder', { logsPath }),
@@ -105,6 +124,12 @@ export const modApi = {
     modsPath: string,
     conflictPolicy?: 'Fail' | 'Overwrite' | 'Rename',
   ) => invoke<ImportZipResult>('import_order_from_zip', { zipPath, modsPath, conflictPolicy }),
+  downloadNxmMod: (
+    nxmUrl: string,
+    modsPath: string,
+    apiKey: string,
+    conflictPolicy?: 'Fail' | 'Overwrite' | 'Rename',
+  ) => invoke<NxmImportResult>('download_nxm_mod', { nxmUrl, modsPath, apiKey, conflictPolicy }),
   exportOrderToText: (orderText: string, filePath: string) =>
     invoke<void>('export_order_to_text', { orderText, filePath }),
   scanLoadOrders: (ordersDir: string) => invoke<LoadOrder[]>('scan_load_orders', { ordersDir }),
@@ -151,9 +176,21 @@ export const profileApi = {
   deleteProfile: (profilesPath: string, profileName: string) =>
     invoke<void>('delete_profile', { profilesPath, profileName }),
   parseModSettings: (filePath: string, profilesPath: string) =>
-    invoke<any[]>('parse_mod_settings', { filePath, profilesPath }),
-  writeModSettings: (filePath: string, profilesPath: string, mods: any[]) =>
-    invoke<boolean>('write_mod_settings', { filePath, profilesPath, mods }),
+    invoke<RawModSettingsEntry[]>('parse_mod_settings', { filePath, profilesPath }),
+  writeModSettings: (
+    filePath: string,
+    profilesPath: string,
+    mods: ModSettingsWriteBackEntry[],
+    schemaMode?: 'patch7_8' | 'patch6',
+    gameDataPath?: string,
+  ) =>
+    invoke<boolean>('write_mod_settings', {
+      filePath,
+      profilesPath,
+      mods,
+      schemaMode,
+      gameDataPath,
+    }),
   backupModSettings: (filePath: string, profilesPath: string) =>
     invoke<string>('backup_mod_settings', { filePath, profilesPath }),
   listModSettingsBackups: (filePath: string, profilesPath: string) =>
@@ -164,7 +201,7 @@ export const profileApi = {
     invoke<void>('save_load_order', { order, filePath }),
   loadLoadOrder: (filePath: string) => invoke<LoadOrder>('load_load_order', { filePath }),
   importOrderFromSave: (saveFilePath: string) =>
-    invoke<any[]>('import_order_from_save', { saveFilePath }),
+    invoke<RawModSettingsEntry[]>('import_order_from_save', { saveFilePath }),
   renameSave: (saveFilePath: string, outputPath: string) =>
     invoke<string>('rename_save', { saveFilePath, outputPath }),
 }
@@ -196,6 +233,11 @@ export const settingsApi = {
   getWorkshopPath: () => invoke<string>('get_workshop_path'),
   getExecutableVersion: (executablePath: string) =>
     invoke<string>('get_executable_version', { executablePath }),
+  computeFileSha256: (filePath: string) =>
+    invoke<string>('compute_file_sha256', { filePath }),
+  watchModsDirectory: (modsPath: string) =>
+    invoke<boolean>('watch_mods_directory', { modsPath }),
+  unwatchModsDirectory: () => invoke<void>('unwatch_mods_directory'),
   clearAppCache: () => invoke<number>('clear_app_cache'),
   runDiagnostics: (settings: AppSettings) =>
     invoke<DiagnosticsReport>('run_diagnostics', {
@@ -218,10 +260,18 @@ export const settingsApi = {
       gameExecutablePath,
       gameDataPath,
     }),
-  fetchScriptExtenderUpdates: (updateChannel: 'Release' | 'Nightly') =>
+  fetchScriptExtenderUpdates: (
+    updateChannel: 'Release' | 'Nightly',
+    customManifestUrl?: string,
+  ) =>
     invoke<ScriptExtenderUpdateManifestInfo>('fetch_script_extender_updates', {
       updateChannel,
+      customManifestUrl,
     }),
+  validateNexusApiKey: (apiKey: string) =>
+    invoke<NexusUserValidationResult>('validate_nexus_api_key', { apiKey }),
+  setTrayMinimizePreference: (enabled: boolean) =>
+    invoke<void>('set_tray_minimize_preference', { enabled }),
   exportScriptExtenderConfig: (
     gameExecutablePath: string,
     gameDataPath: string | undefined,

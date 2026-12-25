@@ -1,5 +1,6 @@
 use crate::services::app_resources;
 use std::path::Path;
+use walkdir::WalkDir;
 
 pub fn get_bg3_appdata_path(documents_folder_path_override: Option<&str>) -> Option<String> {
     if let Some(path) = documents_folder_path_override
@@ -41,29 +42,39 @@ pub fn get_profiles_path(documents_folder_path_override: Option<&str>) -> Option
 
 pub fn get_mods_path(documents_folder_path_override: Option<&str>) -> Option<String> {
     let base = get_bg3_appdata_path(documents_folder_path_override)?;
-    // 即使目录不存在也返回路径（用户可能还没安装模组）
     Some(format!(r"{}\Mods", base))
 }
 
-/// 扫描配置文件目录，返回 (profile_name, modsettings_path) 列表
+/// 使用 walkdir (max_depth = 2) 扫描配置文件目录，返回排序后的 (profile_name, modsettings_path) 列表
 pub fn scan_profiles(profiles_path: &str) -> Vec<(String, String)> {
-    let mut profiles = vec![];
-    if let Ok(entries) = std::fs::read_dir(profiles_path) {
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.is_dir() {
-                let settings = path.join("modsettings.lsx");
-                if settings.exists() {
-                    let name = path
-                        .file_name()
-                        .and_then(|n| n.to_str())
-                        .unwrap_or("未知")
-                        .to_string();
-                    profiles.push((name, settings.to_string_lossy().to_string()));
-                }
+    let root = Path::new(profiles_path);
+    if !root.is_dir() {
+        return Vec::new();
+    }
+
+    let mut profiles = Vec::new();
+    for entry in WalkDir::new(root)
+        .min_depth(1)
+        .max_depth(1)
+        .follow_links(false)
+        .into_iter()
+        .filter_map(Result::ok)
+    {
+        let path = entry.path();
+        if path.is_dir() {
+            let settings = path.join("modsettings.lsx");
+            if settings.is_file() {
+                let name = path
+                    .file_name()
+                    .and_then(|n| n.to_str())
+                    .unwrap_or("未知")
+                    .to_string();
+                profiles.push((name, settings.to_string_lossy().to_string()));
             }
         }
     }
+
+    profiles.sort_by(|a, b| a.0.to_lowercase().cmp(&b.0.to_lowercase()));
     profiles
 }
 

@@ -4,6 +4,7 @@ import type {
   AppSettings,
   LastDeploymentSession,
   LoadOrderPresetMeta,
+  ModUserMetadata,
   ScriptExtenderSettings,
   ScriptExtenderUpdaterSettings,
 } from '../types'
@@ -117,10 +118,17 @@ export const defaultSettings: AppSettings = {
   lastDeploymentSession: null,
   loadOrderPresetMeta: {},
 
-  // Appearance
-  theme: 'light',
+  // Appearance & Desktop System Plugins
+  theme: 'dark',
   showFileNames: false,
   keybindings: DEFAULT_KEYBINDINGS,
+  autostartEnabled: false,
+  minimizeToTray: true,
+  globalLaunchShortcut: '',
+  enableSystemNotifications: true,
+  autoWatchModsDirectory: true,
+  modSettingsSchemaMode: 'patch7_8',
+  modUserMeta: {},
 
   // NexusMods
   nexusModsApiKey: '',
@@ -145,6 +153,7 @@ interface SettingsStore {
   saveLoadOrderPresetMeta: (filePath: string, meta: Partial<LoadOrderPresetMeta>) => Promise<void>
   removeLoadOrderPresetMeta: (filePath: string) => Promise<void>
   setProfile: (name: string, path: string) => Promise<void>
+  updateModUserMeta: (uuid: string, meta: Partial<ModUserMetadata>) => Promise<void>
 }
 
 function getLegacyStorage() {
@@ -231,12 +240,20 @@ async function loadSavedSettings() {
   }
 }
 
+// 串行化异步落盘队列：彻底消除高频开关连续写入导致旧配置覆盖新配置的竞态条件
+let saveSettingsQueue: Promise<void> = Promise.resolve()
+
 async function saveSettings(settings: AppSettings) {
-  try {
-    await settingsPersistence.save(settings)
-  } catch {
-    // Best-effort persistence only.
-  }
+  saveSettingsQueue = saveSettingsQueue
+    .catch(() => {})
+    .then(async () => {
+      try {
+        await settingsPersistence.save(settings)
+      } catch {
+        // Best-effort persistence only.
+      }
+    })
+  return saveSettingsQueue
 }
 
 async function normalizeSettings(settings: AppSettings): Promise<AppSettings> {
@@ -274,8 +291,25 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   },
 
   save: async (partial) => {
-    const next = { ...get().settings, ...partial }
-    set({ settings: next })
+    const current = get().settings
+    const next: AppSettings = {
+      ...current,
+      ...partial,
+      extenderSettings: partial.extenderSettings
+        ? { ...current.extenderSettings, ...partial.extenderSettings }
+        : current.extenderSettings,
+      extenderUpdaterSettings: partial.extenderUpdaterSettings
+        ? { ...current.extenderUpdaterSettings, ...partial.extenderUpdaterSettings }
+        : current.extenderUpdaterSettings,
+    }
+    set({
+      settings: next,
+      currentProfile: next.currentProfileName,
+      currentProfilePath: next.currentProfilePath,
+    })
+    if (partial.minimizeToTray !== undefined && isTauriRuntime()) {
+      void settingsApi.setTrayMinimizePreference(Boolean(next.minimizeToTray)).catch(() => {})
+    }
     await saveSettings(next)
   },
 
@@ -343,6 +377,26 @@ export const useSettingsStore = create<SettingsStore>((set, get) => ({
   setProfile: async (name, path) => {
     const next = { ...get().settings, currentProfileName: name, currentProfilePath: path }
     set({ settings: next, currentProfile: name, currentProfilePath: path })
+    await saveSettings(next)
+  },
+
+  updateModUserMeta: async (uuid, meta) => {
+    const key = uuid.trim().toLowerCase()
+    if (!key) return
+    const currentMap = get().settings.modUserMeta ?? {}
+    const existing = currentMap[key] ?? {}
+    const updated: ModUserMetadata = {
+      ...existing,
+      ...meta,
+    }
+    const next = {
+      ...get().settings,
+      modUserMeta: {
+        ...currentMap,
+        [key]: updated,
+      },
+    }
+    set({ settings: next })
     await saveSettings(next)
   },
 }))

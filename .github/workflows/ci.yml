@@ -1,0 +1,58 @@
+name: CI Verification
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-windows:
+    name: Windows x64 Full-Stack Verification
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Setup Bun Runtime
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Setup .NET 8 SDK (LSLib & SharpCompress Sidecar)
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Setup Rust Stable Toolchain (MSVC x64)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Cache Cargo Build Artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: 'src-tauri -> target'
+
+      - name: Install Frontend Dependencies
+        run: bun install
+
+      - name: Run Bun Unit Test Suite
+        run: bun test ./src
+
+      - name: Typecheck & Build Vite Frontend Bundle
+        run: bun run build
+
+      - name: Publish & Stage C# .NET 8 Sidecar (Multi-File C++/CLI Safe Mode)
+        run: bun run sidecar:build
+
+      - name: Smoke-Test Sidecar JSON-RPC IPC (LSLibNative + Ijwhost + SharpCompress)
+        run: bun run sidecar:smoke
+
+      - name: Run Rust Backend Unit Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml

@@ -4,37 +4,102 @@ mod services;
 
 use commands::{
     mod_commands::{
-        check_mod_updates, delete_load_order_file, delete_mod_file, export_order_to_text,
-        build_editor_project_pak, export_order_to_zip, extract_mod, import_mod_from_file, import_order_from_zip, inspect_import_archive, inspect_import_pak, launch_game,
-        launch_game_with_options, load_mods, open_game_folder, open_logs_folder, open_mod_folder,
-        rename_load_order_file, scan_load_orders,
+        build_editor_project_pak, check_bg3_running, check_mod_updates, delete_load_order_file,
+        delete_mod_file, download_nxm_mod, export_order_to_text, export_order_to_zip, extract_mod,
+        import_mod_from_file, import_order_from_zip, inspect_import_archive, inspect_import_pak,
+        launch_game, launch_game_with_options, load_mods, open_game_folder, open_logs_folder,
+        open_mod_folder, rename_load_order_file, scan_load_orders, scan_pak_conflicts,
     },
     profile_commands::{
-        backup_mod_settings, copy_profile, create_profile, delete_profile, get_profiles, import_order_from_save,
-        load_load_order, parse_mod_settings, list_mod_settings_backups, rename_profile,
-        restore_mod_settings_backup, save_load_order, rename_save, write_mod_settings,
+        backup_mod_settings, copy_profile, create_profile, delete_profile, get_profiles,
+        import_order_from_save, list_mod_settings_backups, load_load_order, parse_mod_settings,
+        rename_profile, rename_save, restore_mod_settings_backup, save_load_order,
+        write_mod_settings,
     },
     settings_commands::{
         auto_detect_paths, check_script_extender_installation, clear_app_cache,
-        export_script_extender_config, fetch_script_extender_updates, get_app_version, get_default_load_order_path,
-        get_app_config, get_executable_version,
-        get_workshop_path,
-        install_script_extender, open_file, open_folder, open_url, run_diagnostics,
-        reveal_file, delete_mod_crash_sanity_check, update_launcher_preferences,
+        compute_file_sha256, delete_mod_crash_sanity_check, export_script_extender_config,
+        fetch_script_extender_updates, get_app_config, get_app_version,
+        get_default_load_order_path, get_executable_version, get_workshop_path,
+        install_script_extender, open_file, open_folder, open_url, reveal_file, run_diagnostics,
+        set_tray_minimize_preference, unwatch_mods_directory, update_launcher_preferences,
+        validate_nexus_api_key, watch_mods_directory,
     },
 };
+use services::mod_watcher::ModWatcherState;
+use tauri::{Emitter, Manager};
+use tauri_plugin_deep_link::DeepLinkExt;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default().manage(ModWatcherState::default());
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    let builder = builder
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            services::tray::show_and_focus_main_window(app);
+            for arg in &argv {
+                if arg.trim_matches('"').starts_with("nxm://") {
+                    let _ = app.emit("nxm:deep-link", arg.trim_matches('"').to_string());
+                }
+            }
+            if argv.len() > 1 {
+                let _ = app.emit("single-instance:args", argv);
+            }
+        }))
+        .plugin(tauri_plugin_deep_link::init())
+        .plugin(tauri_plugin_autostart::init(
+            tauri_plugin_autostart::MacosLauncher::LaunchAgent,
+            Some(vec!["--minimized"]),
+        ))
+        .plugin(tauri_plugin_window_state::Builder::default().build())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build());
+
+    builder
         .plugin(tauri_plugin_store::Builder::new().build())
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_notification::init())
+        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            let handle = app.handle().clone();
+            let _ = services::tray::setup_tray(&handle);
+            if let Some(main_window) = app.get_webview_window("main") {
+                services::tray::attach_close_to_tray_guard(&main_window);
+            }
+
+            #[cfg(any(windows, target_os = "linux"))]
+            {
+                let _ = app.deep_link().register_all();
+            }
+
+            let deep_link_handle = handle.clone();
+            app.deep_link().on_open_url(move |event| {
+                services::tray::show_and_focus_main_window(&deep_link_handle);
+                for url in event.urls() {
+                    let raw = url.as_str().to_string();
+                    if raw.starts_with("nxm://") {
+                        let _ = deep_link_handle.emit("nxm:deep-link", raw);
+                    }
+                }
+            });
+
+            if std::env::args().any(|arg| arg == "--minimized")
+                && let Some(main_window) = app.get_webview_window("main")
+            {
+                let _ = main_window.hide();
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![
             // mod
             load_mods,
+            scan_pak_conflicts,
+            check_bg3_running,
             build_editor_project_pak,
             open_mod_folder,
             open_game_folder,
@@ -49,6 +114,7 @@ pub fn run() {
             export_order_to_zip,
             import_order_from_zip,
             export_order_to_text,
+            download_nxm_mod,
             scan_load_orders,
             delete_load_order_file,
             rename_load_order_file,
@@ -68,7 +134,7 @@ pub fn run() {
             load_load_order,
             import_order_from_save,
             rename_save,
-            // settings
+            // settings & system services
             auto_detect_paths,
             open_url,
             open_folder,
@@ -81,12 +147,17 @@ pub fn run() {
             get_default_load_order_path,
             get_workshop_path,
             get_executable_version,
+            compute_file_sha256,
+            watch_mods_directory,
+            unwatch_mods_directory,
             clear_app_cache,
             check_script_extender_installation,
             install_script_extender,
             fetch_script_extender_updates,
             export_script_extender_config,
             run_diagnostics,
+            validate_nexus_api_key,
+            set_tray_minimize_preference,
         ])
         .run(tauri::generate_context!())
         .expect("运行 Tauri 应用时出错");

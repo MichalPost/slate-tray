@@ -1,5 +1,7 @@
+import semver from 'semver'
 import type { UpdateCheckResult } from '../api/tauri-api'
 import type { ModData, ModSourceOverride } from '../types'
+import { formatVersion64Human } from './version64'
 
 export type UpdateQuickFilter =
   | 'all'
@@ -24,7 +26,7 @@ export interface UpdateAuditSummary {
 
 export function applySourceOverride(overrides: Record<string, ModSourceOverride>) {
   return (mod: ModData): ModData => {
-    const override = overrides[mod.uuid]
+    const override = overrides[mod.uuid] ?? overrides[mod.uuid.trim().toLowerCase()]
     if (!override) return mod
     return {
       ...mod,
@@ -38,7 +40,7 @@ export function buildUpdateAuditSummary(
   mods: ModData[],
   results: UpdateCheckResult[],
 ): UpdateAuditSummary {
-  const resultByUuid = new Map(results.map((result) => [result.uuid, result]))
+  const resultByUuid = new Map(results.map((result) => [result.uuid.trim().toLowerCase(), result]))
   let bound = 0
   let unbound = 0
   let missingVersion = 0
@@ -48,7 +50,7 @@ export function buildUpdateAuditSummary(
   let checkedOk = 0
 
   for (const mod of mods) {
-    const result = resultByUuid.get(mod.uuid)
+    const result = resultByUuid.get(mod.uuid.trim().toLowerCase())
     if (isSourceBound(mod)) {
       bound += 1
     } else {
@@ -91,9 +93,9 @@ export function filterModsByUpdateState(
 ) {
   if (quickFilter === 'all') return mods
 
-  const resultByUuid = new Map(results.map((result) => [result.uuid, result]))
+  const resultByUuid = new Map(results.map((result) => [result.uuid.trim().toLowerCase(), result]))
   return mods.filter((mod) => {
-    const result = resultByUuid.get(mod.uuid)
+    const result = resultByUuid.get(mod.uuid.trim().toLowerCase())
     switch (quickFilter) {
       case 'unbound':
         return !isSourceBound(mod)
@@ -159,9 +161,26 @@ export function describeSource(mod: ModData) {
   return '未绑定来源'
 }
 
-export function hasNewerVersion(result: UpdateCheckResult | undefined) {
+export function hasNewerVersion(result: UpdateCheckResult | undefined): boolean {
   if (!result || result.status !== 'reachable' || !result.latestVersion) return false
-  return normalizeVersionText(result.latestVersion) !== normalizeVersionText(result.currentVersion)
+  const humanCurrent = formatVersion64Human(result.currentVersion)
+  const humanLatest = formatVersion64Human(result.latestVersion)
+
+  const currentSem = semver.coerce(humanCurrent)
+  const latestSem = semver.coerce(humanLatest)
+  if (currentSem && latestSem) {
+    const cmp = semver.compare(latestSem, currentSem)
+    if (cmp !== 0) return cmp > 0
+    // If Major.Minor.Patch match, check 4th BG3 build segment if present
+    const curBuild = extractFourthSegment(humanCurrent)
+    const latBuild = extractFourthSegment(humanLatest)
+    if (curBuild !== null && latBuild !== null) {
+      return latBuild > curBuild
+    }
+    return false
+  }
+
+  return normalizeVersionText(humanLatest) !== normalizeVersionText(humanCurrent)
 }
 
 export function isSourceBound(mod: ModData) {
@@ -176,6 +195,15 @@ export function hasCompatibilityRisk(mod: ModData) {
   return !isSourceBound(mod) || isVersionMissing(mod)
 }
 
+function extractFourthSegment(ver: string): number | null {
+  const parts = ver.trim().replace(/^[vV]/, '').split('.')
+  if (parts.length >= 4) {
+    const n = Number.parseInt(parts[3] ?? '', 10)
+    return Number.isFinite(n) ? n : null
+  }
+  return null
+}
+
 function normalizeVersionText(value: string) {
-  return value.trim().toLowerCase()
+  return value.trim().replace(/^[vV]/, '').toLowerCase()
 }

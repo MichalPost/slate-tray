@@ -1,6 +1,9 @@
-import { AlertTriangle, CheckCircle2, ClipboardList } from 'lucide-react'
-import { Modal } from './Modal'
-import { Button } from './Button'
+import { AlertTriangle, RefreshCw, Sparkles } from 'lucide-react'
+import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { Card } from '@/components/ui/card'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { AppDialog as Modal } from '@/components/ui/dialog'
 import type { ImportPostflightResult } from '../../lib/importPostflight'
 
 interface Props {
@@ -28,104 +31,90 @@ export function ImportPostflightModal({
   onOpenSkippedMods,
   onOpenModHealth,
 }: Props) {
-  if (!open || !postflight) return null
-
   return (
-    <Modal title="导入后处理" open={open} onClose={onClose} width="max-w-2xl">
-      <div className="space-y-4 text-sm">
-        <div
-          className={`rounded border px-4 py-3 ${
-            postflight.actions.length === 0
-              ? 'border-success/30 bg-success/5'
-              : 'border-warning/30 bg-warning/5'
-          }`}
-        >
-          <div className="flex items-start gap-3">
-            {postflight.actions.length === 0 ? (
-              <CheckCircle2 size={18} className="text-success shrink-0 mt-0.5" />
-            ) : (
-              <AlertTriangle size={18} className="text-warning shrink-0 mt-0.5" />
-            )}
-            <div className="min-w-0">
-              <div className="text-sm font-medium text-text">
-                {postflight.actions.length === 0
-                  ? '导入完成，当前没有需要立刻处理的问题'
-                  : `导入完成，但还有 ${postflight.issueCount} 项后续处理建议`}
-              </div>
-              <p className="mt-1 text-xs text-text-faint">{postflight.summaryText}</p>
-            </div>
-          </div>
-        </div>
+    <Modal
+      title="导入后检与健康引导"
+      open={open && Boolean(postflight)}
+      onClose={onClose}
+      width="max-w-2xl"
+      footer={
+        <>
+          <Button size="sm" variant="outline" onClick={onRefresh} disabled={refreshing}>
+            <RefreshCw className={`size-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            {refreshing ? '重新检查中...' : '重新扫描'}
+          </Button>
+          <Button size="sm" variant="primary" onClick={onClose}>
+            完成并关闭
+          </Button>
+        </>
+      }
+    >
+      {postflight && (
+        <div className="space-y-3.5">
+          <Alert variant={postflight.hasBlockingIssues ? 'destructive' : 'warning'}>
+            <AlertTriangle className="size-4" />
+            <AlertTitle>{postflight.summary}</AlertTitle>
+            <AlertDescription>{postflight.detail}</AlertDescription>
+          </Alert>
 
-        {postflight.actions.length > 0 && (
-          <section className="rounded-lg border border-border-subtle bg-surface-2 p-4">
-            <div className="flex items-center gap-2 text-sm text-text mb-3">
-              <ClipboardList size={15} />
-              建议处理顺序
-            </div>
-            <div className="space-y-2">
-              {postflight.actions.map((action) => (
-                <div
-                  key={action.key}
-                  className={`rounded border px-3 py-2 ${
-                    action.tone === 'danger'
-                      ? 'border-danger/30 bg-danger/5'
-                      : action.tone === 'warning'
-                        ? 'border-warning/30 bg-warning/5'
-                        : 'border-info/30 bg-info/5'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="text-sm text-text">{action.title}</div>
-                    <div className="text-xs text-text-faint">{action.count} 项</div>
+          <div className="space-y-2.5">
+            {postflight.actions.map((action) => (
+              <Card key={action.key} className="p-3.5 gap-2">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0 flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-xs font-semibold text-foreground">{action.label}</span>
+                      <Badge variant={action.tone === 'danger' ? 'error' : 'warning'}>
+                        {action.count} 项
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">{action.detail}</p>
                   </div>
-                  <div className="mt-1 text-xs text-text-faint">{action.detail}</div>
-                  <div className="mt-2">
-                    <div className="flex flex-wrap gap-2">
-                      {action.key === 'open-missing-mods' && (
-                        <>
-                          <Button size="sm" variant="primary" onClick={onRemoveMissingMods}>
-                            移除缺失条目
-                          </Button>
-                        </>
-                      )}
-                      {action.key === 'open-mod-health' && (action.autoFixableCount ?? 0) > 0 && (
-                        <Button size="sm" variant="primary" onClick={onAutoFixHealthIssues}>
-                          自动修复可处理项
-                        </Button>
-                      )}
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {action.key === 'open-mod-health' && (
                       <Button
                         size="sm"
-                        variant={action.tone === 'danger' ? 'primary' : 'ghost'}
-                        onClick={() => {
-                          if (action.key === 'open-missing-mods') onOpenMissingMods()
-                          if (action.key === 'open-skipped-mods') onOpenSkippedMods()
-                          if (action.key === 'open-mod-health') onOpenModHealth()
-                        }}
+                        variant="primary"
+                        onClick={onAutoFixHealthIssues}
+                        disabled={refreshing}
                       >
-                        {action.key === 'open-missing-mods'
-                          ? '打开缺失模组'
-                          : action.key === 'open-skipped-mods'
-                            ? '打开未加载文件'
-                            : '打开健康检查'}
+                        <Sparkles className="size-3.5" /> 一键修复依赖顺序
                       </Button>
-                    </div>
+                    )}
+                    {action.key === 'open-missing-mods' && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={onRemoveMissingMods}
+                        disabled={refreshing}
+                      >
+                        移除缺失条目
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={refreshing}
+                      onClick={() => {
+                        if (action.key === 'open-missing-mods') onOpenMissingMods()
+                        else if (action.key === 'open-skipped-mods') onOpenSkippedMods()
+                        else onOpenModHealth()
+                      }}
+                    >
+                      {action.key === 'open-missing-mods'
+                        ? '查看缺失模组'
+                        : action.key === 'open-skipped-mods'
+                          ? '查看未加载文件'
+                          : '打开健康检查'}
+                    </Button>
                   </div>
                 </div>
-              ))}
-            </div>
-          </section>
-        )}
-
-        <div className="flex justify-end gap-2">
-          <Button size="sm" variant="secondary" onClick={onRefresh} disabled={refreshing}>
-            {refreshing ? '刷新中...' : '重新检查'}
-          </Button>
-          <Button size="sm" variant="ghost" onClick={onClose}>
-            关闭
-          </Button>
+              </Card>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </Modal>
   )
 }

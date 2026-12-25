@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { Modal } from '../common/Modal'
-import { Button } from '../common/Button'
+import { AppDialog as Modal } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 import type { ExportPreflightSummary } from '../../stores/exportPreflight'
 import type { LastDeploymentSession, ModSettingsBackupInfo, OrderSnapshot } from '../../types'
 import { formatLastDeploymentSummary } from '../../lib/deploymentSession'
 import { describeRecoveryCenterBackups } from '../../lib/recoveryCenterBackups'
 import { buildLastDeployedRecoveryActions } from '../../lib/lastDeployedRecoveryActions'
-import { Badge } from '../common/Badge'
+import { Badge } from '@/components/ui/badge'
 
 export function ExportPreflightModal({
   summary,
@@ -39,7 +39,7 @@ export function ExportPreflightModal({
     <Modal title="导出预检" open onClose={onClose} width="max-w-2xl">
       <div className="space-y-4 text-sm">
         {summary.blockers.length > 0 && (
-          <div className="rounded border border-danger/40 bg-danger/10 p-3 text-danger">
+          <div className="rounded border border-destructive/40 bg-destructive/10 p-3 text-destructive">
             <div className="font-medium mb-1">无法导出</div>
             <ul className="space-y-1">
               {summary.blockers.map((item) => (
@@ -171,7 +171,7 @@ export function ExportPreflightModal({
           </div>
         )}
 
-        <div className="flex justify-end gap-2 pt-2 border-t border-border-subtle">
+        <div className="flex justify-end gap-2 pt-2 border-t border-border/75">
           <Button size="sm" variant="ghost" onClick={onClose} disabled={exporting}>
             取消
           </Button>
@@ -219,8 +219,8 @@ export function ModSettingsBackupsModal({
       <div className="space-y-4 text-sm">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs text-text-faint mb-1">当前配置文件</div>
-            <div className="rounded bg-bg px-2 py-1 text-xs text-text-muted font-mono break-all border border-border-subtle">
+            <div className="text-xs text-muted-foreground/80 mb-1">当前配置文件</div>
+            <div className="rounded bg-background px-2 py-1 text-xs text-muted-foreground font-mono break-all border border-border/75">
               {profilePath || '未选择'}
             </div>
           </div>
@@ -239,13 +239,13 @@ export function ModSettingsBackupsModal({
           </div>
         </div>
 
-        <div className="rounded border border-border-subtle overflow-hidden">
+        <div className="rounded border border-border/75 overflow-hidden">
           {loading ? (
-            <div className="px-3 py-6 text-center text-text-muted">正在读取备份...</div>
+            <div className="px-3 py-6 text-center text-muted-foreground">正在读取备份...</div>
           ) : backups.length === 0 ? (
-            <div className="px-3 py-6 text-center text-text-muted space-y-1">
+            <div className="px-3 py-6 text-center text-muted-foreground space-y-1">
               <div>当前 profile 还没有备份。</div>
-              <div className="text-xs text-text-faint">
+              <div className="text-xs text-muted-foreground/80">
                 导出或手动创建备份后，可在这里恢复最近版本或定位备份文件。
               </div>
             </div>
@@ -254,12 +254,12 @@ export function ModSettingsBackupsModal({
               {backups.map((backup) => (
                 <div key={backup.filePath} className="px-3 py-2.5 flex items-center gap-3">
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm text-text truncate">{backup.fileName}</div>
-                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-text-faint">
+                    <div className="text-sm text-foreground truncate">{backup.fileName}</div>
+                    <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground/80">
                       <span>{formatBackupTime(backup.createdAt)}</span>
                       <span>{formatBackupSize(backup.size)}</span>
                     </div>
-                    <div className="mt-1 text-[11px] text-text-faint font-mono truncate">
+                    <div className="mt-1 text-[11px] text-muted-foreground/80 font-mono truncate">
                       {backup.filePath}
                     </div>
                   </div>
@@ -280,7 +280,7 @@ export function ModSettingsBackupsModal({
           )}
         </div>
 
-        <div className="flex justify-end border-t border-border-subtle pt-3">
+        <div className="flex justify-end border-t border-border/75 pt-3">
           <Button size="sm" variant="ghost" onClick={onClose}>
             关闭
           </Button>
@@ -358,11 +358,11 @@ export function RecoveryCenterModal({
   onClearOrderSnapshots: () => void
   onRestoreBackup: (backup?: ModSettingsBackupInfo) => void
 }) {
+  const [backupsExpanded, setBackupsExpanded] = useState(false)
   if (!open) return null
 
   const latestBackup = backups[0]
   const latestSnapshot = orderSnapshots[0]
-  const [backupsExpanded, setBackupsExpanded] = useState(false)
   const backupSection = describeRecoveryCenterBackups({
     backupsLoading,
     backups,
@@ -388,18 +388,18 @@ export function RecoveryCenterModal({
   return (
     <Modal title="恢复中心" open onClose={onClose} width="max-w-4xl">
       <div className="space-y-4 text-sm">
-        <div className="rounded border border-border-subtle bg-surface-2 px-3 py-2">
-          <div className="text-xs text-text-faint">当前配置文件</div>
-          <div className="mt-1 break-all font-mono text-xs text-text-muted">
-            {profilePath || '未选择 profile'}
+        <div className="rounded border border-border/75 bg-secondary px-3 py-2">
+          <div className="text-xs text-muted-foreground/80">当前配置文件</div>
+          <div className="mt-1 break-all font-mono text-xs text-muted-foreground">
+            {profilePath || '未选择配置文件'}
           </div>
-          <div className="mt-2 text-[11px] text-text-faint">
-            当导入顺序、回写 `modsettings.lsx`、切换 profile
+          <div className="mt-2 text-[11px] text-muted-foreground/80">
+            当导入顺序、回写 `modsettings.lsx`、切换配置文件
             或导出到游戏后出现问题，可以按影响范围从上到下选择恢复层级。
           </div>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-3">
+        <div className="grid gap-3.5 md:grid-cols-2">
           <RecoveryCard
             title="0. 当前顺序状态"
             description="先判断你现在界面里的顺序，究竟更接近“最近部署到游戏的真实顺序”，还是更接近“最近一次界面恢复点”。这样可以减少误用恢复层级。 "
@@ -412,7 +412,7 @@ export function RecoveryCenterModal({
                     ? 'border-success/30 bg-success/5 text-success'
                     : currentOrderStatus.tone === 'warning'
                       ? 'border-warning/30 bg-warning/5 text-warning'
-                      : 'border-border-subtle bg-bg text-text-faint'
+                      : 'border-border/75 bg-background text-muted-foreground/80'
                 }`}
               >
                 {recommendedActionLabel && (
@@ -434,7 +434,7 @@ export function RecoveryCenterModal({
                 {currentOrderStatus.detail}
               </div>
               {recommendedActionLabel && (
-                <div className="text-[11px] text-text-faint">
+                <div className="text-[11px] text-muted-foreground/80">
                   当前最值得先做的动作已经放在下面的主按钮位置，处理完后再考虑其它恢复层级。
                 </div>
               )}
@@ -509,13 +509,13 @@ export function RecoveryCenterModal({
                     ? 'border-success/30 bg-success/5 text-success'
                     : lastDeploymentSessionContext.tone === 'warning'
                       ? 'border-warning/30 bg-warning/5 text-warning'
-                      : 'border-border-subtle bg-bg text-text-faint'
+                      : 'border-border/75 bg-background text-muted-foreground/80'
                 }`}
               >
                 <div className="font-medium">{lastDeploymentSessionContext.title}</div>
                 <div className="mt-1">{lastDeploymentSessionContext.detail}</div>
               </div>
-              <div className="rounded border border-border-subtle bg-bg px-2 py-2 text-[11px] text-text-faint">
+              <div className="rounded border border-border/75 bg-background px-2 py-2 text-[11px] text-muted-foreground/80">
                 {lastDeploymentSession?.backupPath || '无可回滚备份路径'}
               </div>
               <Button
@@ -541,7 +541,7 @@ export function RecoveryCenterModal({
             }
           >
             <div className="space-y-2">
-              <div className="rounded border border-border-subtle bg-bg px-2 py-2 text-[11px] text-text-faint">
+              <div className="rounded border border-border/75 bg-background px-2 py-2 text-[11px] text-muted-foreground/80">
                 {backupsLoading
                   ? '正在加载备份列表...'
                   : latestBackup?.filePath || '暂无可恢复的 modsettings 备份'}
@@ -583,16 +583,16 @@ export function RecoveryCenterModal({
 
           <RecoveryCard
             title="3. 顺序快照"
-            description="恢复导入顺序、切换顺序或切换 profile 之前的界面顺序状态。适合撤销刚刚的批量操作或导入结果。"
+            description="恢复导入顺序、切换顺序或切换配置文件 之前的界面顺序状态。适合撤销刚刚的批量操作或导入结果。"
             footer={
               latestSnapshot ? `最近快照：${latestSnapshot.reason}` : '当前没有可恢复的顺序快照'
             }
           >
             <div className="space-y-2">
-              <div className="rounded border border-border-subtle bg-bg px-2 py-2 text-[11px] text-text-faint">
+              <div className="rounded border border-border/75 bg-background px-2 py-2 text-[11px] text-muted-foreground/80">
                 {latestSnapshot
                   ? `${latestSnapshot.referenceName} · ${new Date(latestSnapshot.createdAt).toLocaleString()}`
-                  : '快照会在导入顺序、应用顺序和切换 profile 前自动创建'}
+                  : '快照会在导入顺序、应用顺序和切换配置文件 前自动创建'}
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button
@@ -627,7 +627,7 @@ export function RecoveryCenterModal({
                     ? 'border-success/30 bg-success/5 text-success'
                     : lastDeployedOrderStatus.tone === 'warning'
                       ? 'border-warning/30 bg-warning/5 text-warning'
-                      : 'border-border-subtle bg-bg text-text-faint'
+                      : 'border-border/75 bg-background text-muted-foreground/80'
                 }`}
               >
                 <div className="font-medium">
@@ -675,22 +675,22 @@ export function RecoveryCenterModal({
         </div>
 
         <div className="grid gap-4 lg:grid-cols-2">
-          <div className="rounded border border-border-subtle overflow-hidden">
-            <div className="border-b border-border-subtle bg-surface-2 px-3 py-2">
-              <div className="text-xs font-medium text-text">最近顺序快照</div>
-              <div className="mt-0.5 text-[11px] text-text-faint">
+          <div className="rounded border border-border/75 overflow-hidden">
+            <div className="border-b border-border/75 bg-secondary px-3 py-2">
+              <div className="text-xs font-medium text-foreground">最近顺序快照</div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground/80">
                 优先用于撤销最近一次导入、切换、应用顺序之类的界面状态变更。
               </div>
             </div>
             {orderSnapshots.length === 0 ? (
-              <div className="px-3 py-4 text-xs text-text-faint">当前没有快照历史。</div>
+              <div className="px-3 py-4 text-xs text-muted-foreground/80">当前没有快照历史。</div>
             ) : (
               <div className="max-h-72 overflow-y-auto divide-y divide-border-subtle">
                 {orderSnapshots.map((snapshot) => (
                   <div key={snapshot.id} className="flex items-start gap-3 px-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs text-text">{snapshot.reason}</div>
-                      <div className="mt-1 text-[11px] text-text-faint">
+                      <div className="truncate text-xs text-foreground">{snapshot.reason}</div>
+                      <div className="mt-1 text-[11px] text-muted-foreground/80">
                         {snapshot.referenceName} · {new Date(snapshot.createdAt).toLocaleString()}
                       </div>
                     </div>
@@ -707,17 +707,17 @@ export function RecoveryCenterModal({
             )}
           </div>
 
-          <div className="rounded border border-border-subtle overflow-hidden">
-            <div className="border-b border-border-subtle bg-surface-2 px-3 py-2">
-              <div className="text-xs font-medium text-text">最近 modsettings 备份</div>
-              <div className="mt-0.5 text-[11px] text-text-faint">
+          <div className="rounded border border-border/75 overflow-hidden">
+            <div className="border-b border-border/75 bg-secondary px-3 py-2">
+              <div className="text-xs font-medium text-foreground">最近 modsettings 备份</div>
+              <div className="mt-0.5 text-[11px] text-muted-foreground/80">
                 适合恢复 profile 文件本身，通常会影响游戏真正读取到的顺序。
               </div>
             </div>
             {backupsLoading ? (
-              <div className="px-3 py-4 text-xs text-text-faint">正在读取备份...</div>
+              <div className="px-3 py-4 text-xs text-muted-foreground/80">正在读取备份...</div>
             ) : backups.length === 0 ? (
-              <div className="px-3 py-4 text-xs text-text-faint">
+              <div className="px-3 py-4 text-xs text-muted-foreground/80">
                 当前 profile 还没有可恢复的备份。
               </div>
             ) : (
@@ -725,11 +725,11 @@ export function RecoveryCenterModal({
                 {backupSection.visibleBackups.map((backup) => (
                   <div key={backup.filePath} className="flex items-start gap-3 px-3 py-2.5">
                     <div className="min-w-0 flex-1">
-                      <div className="truncate text-xs text-text">{backup.fileName}</div>
-                      <div className="mt-1 text-[11px] text-text-faint">
+                      <div className="truncate text-xs text-foreground">{backup.fileName}</div>
+                      <div className="mt-1 text-[11px] text-muted-foreground/80">
                         {formatBackupTime(backup.createdAt)} · {formatBackupSize(backup.size)}
                       </div>
-                      <div className="mt-1 truncate font-mono text-[11px] text-text-faint">
+                      <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground/80">
                         {backup.filePath}
                       </div>
                     </div>
@@ -743,7 +743,7 @@ export function RecoveryCenterModal({
           </div>
         </div>
 
-        <div className="flex justify-end border-t border-border-subtle pt-3">
+        <div className="flex justify-end border-t border-border/75 pt-3">
           <Button size="sm" variant="ghost" onClick={onClose}>
             关闭
           </Button>
@@ -765,11 +765,11 @@ function RecoveryCard({
   children: React.ReactNode
 }) {
   return (
-    <div className="rounded border border-border-subtle bg-surface-2 p-3">
-      <div className="text-xs font-medium text-text">{title}</div>
-      <div className="mt-1 text-[11px] leading-5 text-text-faint">{description}</div>
+    <div className="rounded border border-border/75 bg-secondary p-3">
+      <div className="text-xs font-medium text-foreground">{title}</div>
+      <div className="mt-1 text-[11px] leading-5 text-muted-foreground/80">{description}</div>
       <div className="mt-3">{children}</div>
-      <div className="mt-3 text-[11px] text-text-faint">{footer}</div>
+      <div className="mt-3 text-[11px] text-muted-foreground/80">{footer}</div>
     </div>
   )
 }
@@ -787,9 +787,9 @@ function formatBackupSize(size: number) {
 
 function SummaryTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded border border-border-subtle bg-surface-2 px-3 py-2">
-      <div className="text-xs text-text-faint">{label}</div>
-      <div className="text-sm text-text mt-1">{value}</div>
+    <div className="rounded border border-border/75 bg-secondary px-3 py-2">
+      <div className="text-xs text-muted-foreground/80">{label}</div>
+      <div className="text-sm text-foreground mt-1">{value}</div>
     </div>
   )
 }
@@ -797,8 +797,8 @@ function SummaryTile({ label, value }: { label: string; value: string }) {
 function PathLine({ label, value }: { label: string; value: string }) {
   return (
     <div>
-      <div className="text-xs text-text-faint mb-1">{label}</div>
-      <div className="rounded bg-bg px-2 py-1 text-xs text-text-muted font-mono break-all border border-border-subtle">
+      <div className="text-xs text-muted-foreground/80 mb-1">{label}</div>
+      <div className="rounded bg-background px-2 py-1 text-xs text-muted-foreground font-mono break-all border border-border/75">
         {value}
       </div>
     </div>
@@ -808,10 +808,10 @@ function PathLine({ label, value }: { label: string; value: string }) {
 function ListSection({ title, items }: { title: string; items: string[] }) {
   return (
     <div>
-      <div className="text-xs font-medium text-text-muted mb-1">{title}</div>
-      <div className="max-h-32 overflow-y-auto rounded border border-border-subtle divide-y divide-border-subtle">
+      <div className="text-xs font-medium text-muted-foreground mb-1">{title}</div>
+      <div className="max-h-32 overflow-y-auto rounded border border-border/75 divide-y divide-border-subtle">
         {items.map((item) => (
-          <div key={item} className="px-2 py-1.5 text-xs text-text-muted break-all">
+          <div key={item} className="px-2 py-1.5 text-xs text-muted-foreground break-all">
             {item}
           </div>
         ))}

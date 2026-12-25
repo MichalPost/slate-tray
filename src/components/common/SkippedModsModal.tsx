@@ -1,7 +1,10 @@
+import { useMemo } from 'react'
 import { AlertTriangle, Copy, FolderOpen } from 'lucide-react'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
-import { Modal } from './Modal'
-import { Button } from './Button'
+import { Alert, AlertDescription } from '@/components/ui/alert'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { AppDialog as Modal } from '@/components/ui/dialog'
+import { Button } from '@/components/ui/button'
 import { useModStore } from '../../stores/modStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
@@ -12,58 +15,35 @@ export function SkippedModsModal() {
   const { skippedMods, clearSkippedMods } = useModStore()
   const { skippedModsOpen, closeSkippedMods, addAlert } = useUIStore()
   const { settings } = useSettingsStore()
-  const diagnostics = buildSkippedModsDiagnostics(skippedMods)
+
+  const diagnostics = useMemo(
+    () => buildSkippedModsDiagnostics(skippedMods),
+    [skippedMods],
+  )
 
   return (
     <Modal
-      title="未能加载的模组文件"
+      title="未能解析的模组文件诊断"
       open={skippedModsOpen}
       onClose={closeSkippedMods}
       width="max-w-xl"
-    >
-      <div className="space-y-3">
-        <div className="flex items-start gap-2 text-sm text-warning">
-          <AlertTriangle size={16} className="shrink-0 mt-0.5" />
-          <span>{diagnostics.summary}</span>
-        </div>
-
-        <div className="max-h-80 overflow-y-auto rounded border border-border-subtle divide-y divide-border-subtle">
-          {skippedMods.map((item) => (
-            <div key={item.fileName} className="px-3 py-2">
-              <div className="text-sm text-text font-mono truncate">{item.fileName}</div>
-              <div className="text-xs text-text-faint mt-1 break-words">{item.reason}</div>
-            </div>
-          ))}
-        </div>
-
-        <div className="rounded border border-border-subtle bg-surface-2 px-3 py-3">
-          <div className="text-xs font-medium text-text">建议排查</div>
-          <div className="mt-2 space-y-1">
-            {diagnostics.suggestions.map((item) => (
-              <div key={item} className="text-xs text-text-faint">
-                {item}
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="flex justify-end gap-2">
+      footer={
+        <>
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             onClick={() => {
               void writeText(diagnostics.report)
-                .then(() => addAlert('success', '已复制未加载文件报告'))
-                .catch(() => addAlert('error', '复制未加载文件报告失败'))
+                .then(() => addAlert('success', '已复制未加载文件诊断报告'))
+                .catch(() => addAlert('error', '复制诊断报告失败'))
             }}
             disabled={skippedMods.length === 0}
           >
-            <Copy size={13} />
-            复制报告
+            <Copy className="size-3.5" /> 复制报告
           </Button>
           <Button
             size="sm"
-            variant="ghost"
+            variant="outline"
             onClick={() => {
               if (!settings.modsPath) return
               void settingsApi
@@ -72,11 +52,7 @@ export function SkippedModsModal() {
             }}
             disabled={!settings.modsPath}
           >
-            <FolderOpen size={13} />
-            打开模组目录
-          </Button>
-          <Button size="sm" variant="ghost" onClick={closeSkippedMods}>
-            关闭
+            <FolderOpen className="size-3.5" /> 打开模组目录
           </Button>
           <Button
             size="sm"
@@ -89,6 +65,38 @@ export function SkippedModsModal() {
           >
             清除提示
           </Button>
+          <Button size="sm" variant="primary" onClick={closeSkippedMods}>
+            关闭
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-3">
+        <Alert variant="warning">
+          <AlertTriangle className="size-4" />
+          <AlertDescription>{diagnostics.summary}</AlertDescription>
+        </Alert>
+
+        <ScrollArea className="max-h-72 rounded-lg border border-border bg-muted/25">
+          <div className="divide-y divide-border/60">
+            {skippedMods.map((item) => (
+              <div key={item.fileName} className="px-3.5 py-2.5 space-y-1">
+                <div className="font-mono text-xs font-semibold text-foreground truncate">
+                  {item.fileName}
+                </div>
+                <div className="text-[11px] text-muted-foreground break-words">{item.reason}</div>
+              </div>
+            ))}
+          </div>
+        </ScrollArea>
+
+        <div className="rounded-lg border border-border bg-card p-3 space-y-1.5">
+          <div className="text-xs font-semibold text-foreground">建议排查步骤</div>
+          {diagnostics.suggestions.map((item) => (
+            <div key={item} className="text-xs text-muted-foreground leading-relaxed">
+              • {item}
+            </div>
+          ))}
         </div>
       </div>
     </Modal>

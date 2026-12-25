@@ -1,5 +1,5 @@
 {
   "ScriptExtender": true,
-  "NexusMods": false,
-  "Workshop": false
+  "NexusMods": true,
+  "Workshop": true
 }

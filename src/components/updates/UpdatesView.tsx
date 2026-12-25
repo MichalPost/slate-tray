@@ -1,24 +1,33 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import {
-  RefreshCw,
-  ExternalLink,
-  Pencil,
-  Save,
+  Check,
   Copy,
-  Filter,
-  CheckSquare,
-  Square,
-  Link2Off,
-  AlertCircle,
-  Download,
+  ExternalLink,
+  Link2,
+  Loader2,
+  Pencil,
+  RefreshCw,
+  Search,
+  X,
 } from 'lucide-react'
-import { Button, Badge } from '../common'
-import { useModStore } from '../../stores/modStore'
-import { modApi, settingsApi, type UpdateCheckResult } from '../../api/tauri-api'
-import { useUIStore } from '../../stores/uiStore'
-import { useSettingsStore } from '../../stores/settingsStore'
-import type { ModData } from '../../types'
 import { writeText } from '@tauri-apps/plugin-clipboard-manager'
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from '@/components/ui/table'
+import { Checkbox } from '@/components/ui/checkbox'
+import { ScrollArea } from '@/components/ui/scroll-area'
+import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
+import { Badge } from '@/components/ui/badge'
+import { useModStore } from '../../stores/modStore'
+import { useSettingsStore } from '../../stores/settingsStore'
+import { useUIStore } from '../../stores/uiStore'
+import { modApi, settingsApi, type UpdateCheckResult } from '../../api/tauri-api'
 import {
   applySourceOverride,
   buildSourceTemplate,
@@ -27,525 +36,399 @@ import {
   filterModsByUpdateState,
   hasCompatibilityRisk,
   hasNewerVersion,
-  isVersionMissing,
   matchesUpdateFilter,
   type UpdateQuickFilter,
 } from '../../lib/updateAudit'
+import { formatVersion64Human } from '../../lib/version64'
+import type { ModData } from '../../types'
+
+// 模块级会话缓存：关闭更新弹窗再打开时完整保留上次并发检查结果，无需重复请求 API
+let cachedUpdateResults: UpdateCheckResult[] = []
+
+const FILTER_TABS: { id: UpdateQuickFilter; label: string }[] = [
+  { id: 'all', label: '全部模组' },
+  { id: 'has-update', label: '发现新版本' },
+  { id: 'compatibility-risk', label: '兼容风险' },
+  { id: 'unbound-source', label: '未绑定来源' },
+  { id: 'missing-version', label: '缺失版本号' },
+  { id: 'check-error', label: '查询失败' },
+  { id: 'checked-ok', label: '已是最新' },
+]
 
 export function UpdatesView() {
   const { allMods } = useModStore()
   const { settings, save } = useSettingsStore()
-  const { activeTab, addAlert, setModUpdatesCount } = useUIStore()
-  const [checking, setChecking] = useState(false)
-  const [results, setResults] = useState<UpdateCheckResult[]>([])
-  const [editingUuid, setEditingUuid] = useState<string | null>(null)
-  const [drafts, setDrafts] = useState<Record<string, { nexus: string; workshop: string }>>({})
-  const [filter, setFilter] = useState('')
-  const [selectedUuids, setSelectedUuids] = useState<string[]>([])
-  const [quickFilter, setQuickFilter] = useState<UpdateQuickFilter>('all')
+  const { addAlert, setModUpdatesCount } = useUIStore()
 
-  const visibleMods = useMemo(
+  const [checking, setChecking] = useState(false)
+  const [results, setResults] = useState<UpdateCheckResult[]>(cachedUpdateResults)
+  const [filter, setFilter] = useState('')
+  const [quickFilter, setQuickFilter] = useState<UpdateQuickFilter>('all')
+  const [selectedUuids, setSelectedUuids] = useState<string[]>([])
+  const [editingUuid, setEditingUuid] = useState<string | null>(null)
+  const [draft, setDraft] = useState<{ nexus: string; workshop: string }>({
+    nexus: '',
+    workshop: '',
+  })
+
+  const candidateMods = useMemo(
     () =>
       allMods
-        .filter((m) => m.modType !== 'Builtin' && m.modType !== 'File Override')
-        .map(applySourceOverride(settings.modSourceOverrides)),
+        .filter((m) => m.modType !== 'Builtin' && m.modType !== 'Adventure')
+        .map((m) => applySourceOverride(m, settings.modSourceOverrides)),
     [allMods, settings.modSourceOverrides],
   )
-  const auditSummary = useMemo(
-    () => buildUpdateAuditSummary(visibleMods, results),
-    [visibleMods, results],
-  )
-  const filteredMods = useMemo(() => {
-    const quickFiltered = filterModsByUpdateState(visibleMods, results, quickFilter)
-    return quickFiltered.filter((mod) => matchesUpdateFilter(mod, filter))
-  }, [visibleMods, results, quickFilter, filter])
-  const updatableMods = filteredMods.filter((m) => m.workshopId || m.nexusModId)
-  const selectedMods = useMemo(
-    () => visibleMods.filter((mod) => selectedUuids.includes(mod.uuid)),
-    [visibleMods, selectedUuids],
+
+  const summary = useMemo(
+    () => buildUpdateAuditSummary(candidateMods, results),
+    [candidateMods, results],
   )
 
-  async function checkUpdates() {
+  const resultMap = useMemo(
+    () => new Map(results.map((r) => [r.uuid.trim().toLowerCase(), r])),
+    [results],
+  )
+
+  const visibleMods = useMemo(() => {
+    const byState = filterModsByUpdateState(candidateMods, results, quickFilter)
+    return byState.filter((m) =>
+      matchesUpdateFilter(m, resultMap.get(m.uuid.trim().toLowerCase()), filter),
+    )
+  }, [candidateMods, results, quickFilter, filter, resultMap])
+
+  const runUpdateCheck = useCallback(async () => {
+    // 始终检查全部已绑定来源的模组，不受当前搜索词影响！
+    const updatable = candidateMods.filter((m) => Boolean(m.nexusModId || m.workshopId?.trim()))
+    if (updatable.length === 0) {
+      addAlert('warning', '当前没有绑定 Nexus ID 或 Steam 工坊 ID 的模组，请先在表格右侧绑定来源')
+      return
+    }
     setChecking(true)
-    setResults([])
-    setSelectedUuids([])
-    setModUpdatesCount(0)
     try {
-      const nextResults = await modApi.checkModUpdates(updatableMods, settings)
-      setResults(nextResults)
-      const updateCount = nextResults.filter(hasNewerVersion).length
-      setModUpdatesCount(updateCount)
+      const effectiveSettings = {
+        ...settings,
+        nexusEnabled: settings.nexusEnabled || Boolean(settings.nexusModsApiKey.trim()),
+        workshopEnabled: settings.workshopEnabled ?? true,
+      }
+      const checked = await modApi.checkModUpdates(updatable, effectiveSettings)
+      cachedUpdateResults = checked
+      setResults(checked)
+      const nextSummary = buildUpdateAuditSummary(candidateMods, checked)
+      setModUpdatesCount(nextSummary.updatesAvailable)
       addAlert(
-        'success',
-        `已检查 ${nextResults.length} 个模组来源，发现 ${updateCount} 个可能有新版本`,
+        nextSummary.updatesAvailable > 0 ? 'info' : 'success',
+        nextSummary.updatesAvailable > 0
+          ? `并发检查完成：发现 ${nextSummary.updatesAvailable} 个模组存在远端新版本`
+          : `并发检查完成：已检查 ${updatable.length} 个模组，当前均为最新状态`,
       )
-    } catch (e: any) {
-      addAlert('error', `检查更新失败：${e}`)
+    } catch (err) {
+      addAlert('error', `检查模组更新失败：${err instanceof Error ? err.message : String(err)}`)
     } finally {
       setChecking(false)
     }
-  }
+  }, [candidateMods, settings, setModUpdatesCount, addAlert])
 
   useEffect(() => {
-    function handleCheckUpdates() {
-      void checkUpdates()
+    const onCheck = () => void runUpdateCheck()
+    const onFocusRisk = () => setQuickFilter('compatibility-risk')
+    document.addEventListener('updates:check', onCheck)
+    document.addEventListener('updates:focus-compatibility-risk', onFocusRisk)
+    return () => {
+      document.removeEventListener('updates:check', onCheck)
+      document.removeEventListener('updates:focus-compatibility-risk', onFocusRisk)
     }
+  }, [runUpdateCheck])
 
-    document.addEventListener('updates:check', handleCheckUpdates)
-    return () => document.removeEventListener('updates:check', handleCheckUpdates)
-  }, [updatableMods, settings])
-
-  useEffect(() => {
-    function handleFocusCompatibilityRisk(event: Event) {
-      const detail = (
-        event as CustomEvent<{ uuids?: string[]; quickFilter?: UpdateQuickFilter; filter?: string }>
-      ).detail
-      const uuids = detail?.uuids ?? []
-      const nextQuickFilter =
-        detail?.quickFilter ?? (uuids.length > 0 ? 'compatibility-risk' : 'all')
-      const nextFilter = detail?.filter ?? ''
-
-      setQuickFilter(nextQuickFilter)
-      setFilter(nextFilter)
-      if (uuids.length > 0) {
-        setSelectedUuids(uuids)
-      }
-    }
-
-    document.addEventListener(
-      'updates:focus-compatibility-risk',
-      handleFocusCompatibilityRisk as EventListener,
-    )
-    return () =>
-      document.removeEventListener(
-        'updates:focus-compatibility-risk',
-        handleFocusCompatibilityRisk as EventListener,
-      )
-  }, [])
-
-  useEffect(() => {
-    if (results.length === 0) {
-      setModUpdatesCount(0)
-    }
-  }, [results.length, setModUpdatesCount])
-
-  useEffect(() => {
-    if (activeTab !== 'updates') {
-      setResults([])
-      setEditingUuid(null)
-      setDrafts({})
-      setFilter('')
-      setSelectedUuids([])
-      setQuickFilter('all')
-    }
-  }, [activeTab])
-
-  async function copySelectedUuids() {
-    if (selectedUuids.length === 0) {
-      addAlert('warning', '请先选择要复制的模组')
-      return
-    }
-    await writeText(selectedUuids.join('\n'))
-    addAlert('success', `已复制 ${selectedUuids.length} 个 UUID`)
-  }
-
-  async function copySourceTemplate() {
-    await writeText(buildSourceTemplate(filteredMods))
-    addAlert('success', `已复制 ${filteredMods.length} 个模组的来源模板`)
-  }
-
-  function selectAllVisible() {
-    setSelectedUuids(filteredMods.map((mod) => mod.uuid))
-  }
-
-  function clearSelection() {
-    setSelectedUuids([])
-  }
-
-  function selectByQuickFilter(nextFilter: UpdateQuickFilter) {
-    setQuickFilter(nextFilter)
-    const matched = filterModsByUpdateState(visibleMods, results, nextFilter)
-    setSelectedUuids(matched.map((mod) => mod.uuid))
-  }
-
-  const resultByUuid = new Map(results.map((r) => [r.uuid, r]))
-  const editableDraft = (mod: ModData) =>
-    drafts[mod.uuid] ?? {
+  function startEditSource(mod: ModData) {
+    setEditingUuid(mod.uuid)
+    setDraft({
       nexus: mod.nexusModId ? String(mod.nexusModId) : '',
       workshop: mod.workshopId ?? '',
-    }
+    })
+  }
 
-  async function saveSourceOverride(mod: ModData) {
-    const draft = editableDraft(mod)
-    const nexusValue = draft.nexus.trim()
-    const workshopValue = draft.workshop.trim()
-    const parsedNexusId = nexusValue ? Number(nexusValue) : undefined
-    if (parsedNexusId !== undefined && (!Number.isInteger(parsedNexusId) || parsedNexusId <= 0)) {
-      addAlert('warning', 'Nexus ID 必须是正整数')
+  async function saveEditSource(mod: ModData) {
+    const nexusTrimmed = draft.nexus.trim()
+    const workshopTrimmed = draft.workshop.trim()
+
+    let parsedNexus: number | undefined
+    if (nexusTrimmed) {
+      const n = Number(nexusTrimmed)
+      if (!Number.isInteger(n) || n <= 0) {
+        addAlert('warning', 'Nexus Mod ID 必须是正整数（例如 933）')
+        return
+      }
+      parsedNexus = n
+    }
+    if (workshopTrimmed && !/^\d+$/.test(workshopTrimmed)) {
+      addAlert('warning', 'Steam Workshop ID 必须是纯数字字符串')
       return
     }
 
-    const overrides = { ...settings.modSourceOverrides }
-    if (!parsedNexusId && !workshopValue) {
-      delete overrides[mod.uuid]
-    } else {
-      overrides[mod.uuid] = {
-        nexusModId: parsedNexusId,
-        workshopId: workshopValue || undefined,
-      }
+    const nextOverrides = {
+      ...settings.modSourceOverrides,
+      [mod.uuid]: {
+        nexusModId: parsedNexus,
+        workshopId: workshopTrimmed || undefined,
+      },
     }
-    await save({ modSourceOverrides: overrides })
+    await save({ modSourceOverrides: nextOverrides })
     setEditingUuid(null)
-    addAlert('success', `已保存来源：${mod.name}`)
+    addAlert('success', `已更新「${mod.name}」的来源绑定`)
   }
 
+  const selectedSet = useMemo(() => new Set(selectedUuids), [selectedUuids])
+  const allVisibleSelected =
+    visibleMods.length > 0 && visibleMods.every((m) => selectedSet.has(m.uuid))
+
   return (
-    <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
-        <SummaryChip
-          label="未绑定来源"
-          value={auditSummary.unbound}
-          active={quickFilter === 'unbound'}
-          tone="warning"
-          icon={<Link2Off size={12} />}
-          onClick={() => selectByQuickFilter(quickFilter === 'unbound' ? 'all' : 'unbound')}
-        />
-        <SummaryChip
-          label="兼容风险"
-          value={auditSummary.compatibilityRisk}
-          active={quickFilter === 'compatibility-risk'}
-          tone="warning"
-          icon={<AlertCircle size={12} />}
-          onClick={() =>
-            selectByQuickFilter(quickFilter === 'compatibility-risk' ? 'all' : 'compatibility-risk')
-          }
-        />
-        <SummaryChip
-          label="缺少版本"
-          value={auditSummary.missingVersion}
-          active={quickFilter === 'missing-version'}
-          tone="warning"
-          icon={<Pencil size={12} />}
-          onClick={() =>
-            selectByQuickFilter(quickFilter === 'missing-version' ? 'all' : 'missing-version')
-          }
-        />
-        <SummaryChip
-          label="有更新"
-          value={auditSummary.hasUpdate}
-          active={quickFilter === 'has-update'}
-          tone="warning"
-          icon={<RefreshCw size={12} />}
-          onClick={() => selectByQuickFilter(quickFilter === 'has-update' ? 'all' : 'has-update')}
-        />
-        <SummaryChip
-          label="检查失败"
-          value={auditSummary.checkFailed}
-          active={quickFilter === 'check-failed'}
-          tone="danger"
-          icon={<AlertCircle size={12} />}
-          onClick={() =>
-            selectByQuickFilter(quickFilter === 'check-failed' ? 'all' : 'check-failed')
-          }
-        />
-        <SummaryChip
-          label="已绑定来源"
-          value={auditSummary.bound}
-          active={quickFilter === 'bound'}
-          tone="info"
-          icon={<Download size={12} />}
-          onClick={() => selectByQuickFilter(quickFilter === 'bound' ? 'all' : 'bound')}
-        />
-        <SummaryChip
-          label="检查正常"
-          value={auditSummary.checkedOk}
-          active={quickFilter === 'checked-ok'}
-          tone="success"
-          icon={<CheckSquare size={12} />}
-          onClick={() => selectByQuickFilter(quickFilter === 'checked-ok' ? 'all' : 'checked-ok')}
-        />
+    <div className="space-y-3.5 text-xs">
+      {/* 顶部汇总指标芯片栏 */}
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        <KpiChip label="本地模组" count={summary.totalMods} />
+        <KpiChip label="已绑定来源" count={summary.boundMods} tone="info" />
+        <KpiChip label="发现新版本" count={summary.updatesAvailable} tone="primary" />
+        <KpiChip label="兼容风险" count={summary.compatibilityRiskMods} tone="warning" />
+        <KpiChip label="未绑定" count={summary.unboundMods} />
+        <KpiChip label="缺失版本" count={summary.missingVersionMods} />
+        <KpiChip label="请求失败" count={summary.errorMods} tone="error" />
       </div>
 
-      <div className="flex items-center gap-2">
-        <div className="relative flex-1">
-          <Filter size={13} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-faint" />
-          <input
+      {/* 操作与过滤工具栏 */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="relative flex-1 min-w-[14rem]">
+          <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
-            placeholder="过滤名称 / 作者 / 标签 / 来源"
-            className="w-full bg-bg border border-border rounded pl-7 pr-2 py-1.5 text-xs text-text focus:outline-none focus:border-accent"
+            placeholder="按名称、作者、UUID 或来源过滤..."
+            className="pl-8"
           />
         </div>
-        <Button size="sm" variant="secondary" onClick={checkUpdates} disabled={checking}>
-          <RefreshCw size={13} className={checking ? 'animate-spin' : ''} />
-          {checking ? '检查中...' : '检查更新'}
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={selectAllVisible}
-          disabled={filteredMods.length === 0}
-        >
-          <CheckSquare size={13} />
-          全选
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={clearSelection}
-          disabled={selectedUuids.length === 0}
-        >
-          <Square size={13} />
-          清空
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={copySelectedUuids}
-          disabled={selectedUuids.length === 0}
-        >
-          <Copy size={13} />
-          复制选中
-        </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={copySourceTemplate}
-          disabled={filteredMods.length === 0}
-        >
-          <Download size={13} />
-          复制来源模板
-        </Button>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              const targets =
+                selectedUuids.length > 0
+                  ? visibleMods.filter((m) => selectedSet.has(m.uuid))
+                  : visibleMods
+              void writeText(buildSourceTemplate(targets))
+                .then(() => addAlert('success', `已复制 ${targets.length} 项来源 TSV 模板`))
+                .catch(() => {})
+            }}
+          >
+            <Copy className="size-3.5" /> 导出来源 TSV
+          </Button>
+          <Button
+            size="sm"
+            variant="primary"
+            disabled={checking}
+            onClick={() => void runUpdateCheck()}
+          >
+            {checking ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RefreshCw className="size-3.5" />
+            )}
+            {checking ? '6路并发检查中...' : `立即检查更新 (${summary.boundMods})`}
+          </Button>
+        </div>
       </div>
 
-      {quickFilter !== 'all' && (
-        <div className="text-xs text-text-faint">
-          当前快速筛选：<span className="text-text">{describeQuickFilter(quickFilter)}</span>
-          {selectedMods.length > 0 && (
-            <span className="ml-2">已自动选中 {selectedMods.length} 个模组</span>
-          )}
-        </div>
-      )}
+      {/* 状态过滤胶囊 */}
+      <div className="flex flex-wrap items-center gap-1">
+        {FILTER_TABS.map((tab) => (
+          <Button
+            key={tab.id}
+            size="xs"
+            variant={quickFilter === tab.id ? 'primary' : 'outline'}
+            onClick={() => setQuickFilter(tab.id)}
+          >
+            {tab.label}
+          </Button>
+        ))}
+      </div>
 
-      {filteredMods.length === 0 ? (
-        <div className="py-12 text-center text-text-faint text-sm">没有可检查更新的模组</div>
-      ) : (
-        <div className="space-y-1">
-          {filteredMods.map((mod) => (
-            <div
-              key={mod.uuid}
-              className="flex items-start gap-3 px-3 py-2 bg-surface-2 rounded border border-border-subtle"
-            >
-              <button
-                type="button"
-                onClick={() => {
-                  setSelectedUuids((prev) =>
-                    prev.includes(mod.uuid)
-                      ? prev.filter((uuid) => uuid !== mod.uuid)
-                      : [...prev, mod.uuid],
-                  )
-                }}
-                className="mt-1 text-text-faint hover:text-text"
-                title={selectedUuids.includes(mod.uuid) ? '取消选择' : '选择'}
-              >
-                {selectedUuids.includes(mod.uuid) ? (
-                  <CheckSquare size={15} className="text-accent" />
-                ) : (
-                  <Square size={15} />
-                )}
-              </button>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-center gap-2 min-w-0">
-                  <div className="text-sm text-text truncate">{mod.name}</div>
-                  {mod.tags?.slice(0, 2).map((tag) => (
-                    <Badge key={`${mod.uuid}-${tag}`}>{tag}</Badge>
-                  ))}
-                </div>
-                {editingUuid === mod.uuid ? (
-                  <div className="grid grid-cols-2 gap-2 mt-1">
-                    <input
-                      id={`nexus-source-${mod.uuid}`}
-                      name={`nexus-source-${mod.uuid}`}
-                      aria-label={`${mod.name} Nexus Mods ID`}
-                      value={editableDraft(mod).nexus}
-                      onChange={(e) =>
-                        setDrafts({
-                          ...drafts,
-                          [mod.uuid]: { ...editableDraft(mod), nexus: e.target.value },
-                        })
-                      }
-                      placeholder="Nexus ID"
-                      className="bg-bg border border-border rounded px-2 py-1 text-xs text-text focus:outline-none focus:border-accent"
-                    />
-                    <input
-                      id={`workshop-source-${mod.uuid}`}
-                      name={`workshop-source-${mod.uuid}`}
-                      aria-label={`${mod.name} Steam Workshop ID`}
-                      value={editableDraft(mod).workshop}
-                      onChange={(e) =>
-                        setDrafts({
-                          ...drafts,
-                          [mod.uuid]: { ...editableDraft(mod), workshop: e.target.value },
-                        })
-                      }
-                      placeholder="Steam Workshop ID"
-                      className="bg-bg border border-border rounded px-2 py-1 text-xs text-text focus:outline-none focus:border-accent"
-                    />
-                  </div>
-                ) : (
-                  <div className="mt-1 space-y-1 text-xs text-text-faint">
-                    <div className="flex flex-wrap gap-x-3 gap-y-1">
-                      <span>作者：{mod.author || '未知'}</span>
-                      <span>当前版本：{mod.version || '未知'}</span>
-                      <span>更新时间：{mod.lastUpdated || '—'}</span>
-                      <span>
-                        UUID：<span className="font-mono">{shortUuid(mod.uuid)}</span>
-                      </span>
-                    </div>
-                    <div className="flex flex-wrap gap-x-3 gap-y-1">
-                      <span>来源：{describeSource(mod)}</span>
-                      {resultByUuid.get(mod.uuid)?.latestVersion && (
-                        <span>平台版本：{resultByUuid.get(mod.uuid)?.latestVersion}</span>
-                      )}
-                      {resultByUuid.get(mod.uuid)?.message && (
-                        <span>{resultByUuid.get(mod.uuid)?.message}</span>
-                      )}
-                    </div>
-                  </div>
-                )}
-              </div>
-              <div className="flex items-center gap-2 shrink-0 pt-0.5">
-                {mod.workshopId && <Badge variant="info">Steam</Badge>}
-                {mod.nexusModId && <Badge>Nexus</Badge>}
-                {!mod.workshopId && !mod.nexusModId && <Badge variant="warning">未绑定</Badge>}
-                {hasCompatibilityRisk(mod) && <Badge variant="warning">兼容风险</Badge>}
-                {isVersionMissing(mod) && <Badge variant="warning">缺版本</Badge>}
-                {hasNewerVersion(resultByUuid.get(mod.uuid)) && (
-                  <Badge variant="warning">有更新</Badge>
-                )}
-                {resultByUuid.get(mod.uuid)?.status === 'reachable' &&
-                  !hasNewerVersion(resultByUuid.get(mod.uuid)) && (
-                    <Badge variant="success">已检查</Badge>
-                  )}
-                {resultByUuid.get(mod.uuid)?.status === 'error' && (
-                  <Badge variant="error">失败</Badge>
-                )}
-                {resultByUuid.get(mod.uuid)?.status === 'unsupported' && (
-                  <Badge variant="warning">未启用</Badge>
-                )}
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() =>
-                    writeText(mod.uuid)
-                      .then(() => addAlert('success', '已复制 UUID'))
-                      .catch(() => addAlert('warning', '复制 UUID 失败'))
-                  }
-                >
-                  <Copy size={12} />
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    if (editingUuid === mod.uuid) {
-                      saveSourceOverride(mod)
-                    } else {
-                      setEditingUuid(mod.uuid)
-                    }
+      {/* 结构化模组更新审计表格 */}
+      <ScrollArea className="h-[46vh] rounded-xl border border-border bg-card/70">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <TableHead className="w-9">
+                <Checkbox
+                  checked={allVisibleSelected}
+                  onCheckedChange={(checked) => {
+                    if (checked) setSelectedUuids(visibleMods.map((m) => m.uuid))
+                    else setSelectedUuids([])
                   }}
-                >
-                  {editingUuid === mod.uuid ? <Save size={12} /> : <Pencil size={12} />}
-                </Button>
-                {(mod.workshopId || mod.nexusModId || resultByUuid.get(mod.uuid)?.url) && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => {
-                      const resultUrl = resultByUuid.get(mod.uuid)?.url
-                      if (resultUrl) settingsApi.openUrl(resultUrl)
-                      else if (mod.workshopId)
-                        settingsApi.openUrl(
-                          `https://steamcommunity.com/sharedfiles/filedetails/?id=${mod.workshopId}`,
-                        )
-                      else if (mod.nexusModId)
-                        settingsApi.openUrl(
-                          `https://www.nexusmods.com/baldursgate3/mods/${mod.nexusModId}`,
-                        )
-                    }}
-                  >
-                    <ExternalLink size={12} />
-                  </Button>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+                />
+              </TableHead>
+              <TableHead>模组名称</TableHead>
+              <TableHead className="w-28">本地版本</TableHead>
+              <TableHead className="w-28">远端最新版</TableHead>
+              <TableHead className="w-44">来源绑定 (Nexus / Steam)</TableHead>
+              <TableHead className="w-28 text-right">操作</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {visibleMods.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="h-32 text-center text-muted-foreground">
+                  没有匹配当前过滤条件的模组
+                </TableCell>
+              </TableRow>
+            ) : (
+              visibleMods.map((mod) => {
+                const res = resultMap.get(mod.uuid.trim().toLowerCase())
+                const localHuman = formatVersion64Human(mod.version)
+                const remoteHuman = res?.latestVersion
+                  ? formatVersion64Human(res.latestVersion)
+                  : '—'
+                const newer = hasNewerVersion(mod, res)
+                const risk = hasCompatibilityRisk(mod, res)
+                const isEditing = editingUuid === mod.uuid
+
+                return (
+                  <TableRow key={mod.uuid}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedSet.has(mod.uuid)}
+                        onCheckedChange={(checked) => {
+                          if (checked) setSelectedUuids((prev) => [...prev, mod.uuid])
+                          else setSelectedUuids((prev) => prev.filter((id) => id !== mod.uuid))
+                        }}
+                      />
+                    </TableCell>
+                    <TableCell>
+                      <div className="space-y-0.5">
+                        <div className="flex flex-wrap items-center gap-1.5 font-medium text-foreground">
+                          <span>{mod.name}</span>
+                          {newer && <Badge variant="primary">有更新</Badge>}
+                          {risk && !newer && <Badge variant="warning">需核验</Badge>}
+                          {res?.status === 'error' && <Badge variant="error">请求失败</Badge>}
+                        </div>
+                        {res?.message && (
+                          <div className="text-[11px] text-muted-foreground truncate max-w-md">
+                            {res.message}
+                          </div>
+                        )}
+                      </div>
+                    </TableCell>
+                    <TableCell className="font-mono tabular-nums">{localHuman}</TableCell>
+                    <TableCell className="font-mono tabular-nums">
+                      <span className={newer ? 'font-bold text-primary' : 'text-muted-foreground'}>
+                        {remoteHuman}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {isEditing ? (
+                        <div className="flex flex-col gap-1">
+                          <Input
+                            value={draft.nexus}
+                            onChange={(e) => setDraft((d) => ({ ...d, nexus: e.target.value }))}
+                            placeholder="Nexus ID (纯数字)"
+                            className="h-6 text-[11px] font-mono"
+                          />
+                          <Input
+                            value={draft.workshop}
+                            onChange={(e) => setDraft((d) => ({ ...d, workshop: e.target.value }))}
+                            placeholder="Steam 工坊 ID"
+                            className="h-6 text-[11px] font-mono"
+                          />
+                        </div>
+                      ) : (
+                        <Badge variant={mod.nexusModId || mod.workshopId ? 'info' : 'outline'}>
+                          <Link2 className="size-3" /> {describeSource(mod)}
+                        </Badge>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      {isEditing ? (
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            size="icon-sm"
+                            variant="primary"
+                            title="保存来源绑定"
+                            onClick={() => void saveEditSource(mod)}
+                          >
+                            <Check className="size-3" />
+                          </Button>
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            title="取消编辑"
+                            onClick={() => setEditingUuid(null)}
+                          >
+                            <X className="size-3" />
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1">
+                          <Button
+                            size="icon-sm"
+                            variant="ghost"
+                            title="编辑 Nexus / Workshop ID"
+                            onClick={() => startEditSource(mod)}
+                          >
+                            <Pencil className="size-3" />
+                          </Button>
+                          {(res?.url || mod.nexusModId || mod.workshopId) && (
+                            <Button
+                              size="icon-sm"
+                              variant="ghost"
+                              title="在浏览器中打开模组主页下载更新"
+                              onClick={() => {
+                                const url =
+                                  res?.url ||
+                                  (mod.nexusModId
+                                    ? `https://www.nexusmods.com/baldursgate3/mods/${mod.nexusModId}`
+                                    : `https://steamcommunity.com/sharedfiles/filedetails/?id=${mod.workshopId}`)
+                                void settingsApi.openUrl(url).catch(() => {})
+                              }}
+                            >
+                              <ExternalLink className="size-3" />
+                            </Button>
+                          )}
+                        </div>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                )
+              })
+            )}
+          </TableBody>
+        </Table>
+      </ScrollArea>
     </div>
   )
 }
 
-function shortUuid(uuid: string) {
-  return uuid.length > 12 ? `${uuid.slice(0, 8)}...` : uuid
-}
-
-function describeQuickFilter(filter: UpdateQuickFilter) {
-  switch (filter) {
-    case 'unbound':
-      return '未绑定来源'
-    case 'bound':
-      return '已绑定来源'
-    case 'missing-version':
-      return '缺少版本'
-    case 'compatibility-risk':
-      return '兼容风险'
-    case 'has-update':
-      return '有更新'
-    case 'check-failed':
-      return '检查失败'
-    case 'checked-ok':
-      return '检查正常'
-    case 'all':
-      return '全部'
-  }
-}
-
-function SummaryChip({
+function KpiChip({
   label,
-  value,
-  active,
-  tone,
-  icon,
-  onClick,
+  count,
+  tone = 'default',
 }: {
   label: string
-  value: number
-  active: boolean
-  tone: 'info' | 'success' | 'warning' | 'danger'
-  icon: ReactNode
-  onClick: () => void
+  count: number
+  tone?: 'default' | 'primary' | 'info' | 'warning' | 'error'
 }) {
-  const toneClasses = {
-    info: 'text-info border-info/30 bg-info/5',
-    success: 'text-success border-success/30 bg-success/5',
-    warning: 'text-warning border-warning/30 bg-warning/5',
-    danger: 'text-danger border-danger/30 bg-danger/5',
-  }[tone]
-
+  const color =
+    tone === 'primary'
+      ? 'text-primary'
+      : tone === 'info'
+        ? 'text-info'
+        : tone === 'warning'
+          ? 'text-warning'
+          : tone === 'error'
+            ? 'text-destructive'
+            : 'text-foreground'
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      className={`rounded border px-3 py-2 text-left transition-colors ${toneClasses} ${active ? 'ring-1 ring-current' : 'hover:bg-surface-2'}`}
-    >
-      <div className="flex items-center justify-between gap-2 text-xs">
-        <span className="inline-flex items-center gap-1">
-          {icon}
-          {label}
-        </span>
-        <span className="text-sm font-semibold">{value}</span>
-      </div>
-    </button>
+    <div className="rounded-lg border border-border/80 bg-card px-2.5 py-2">
+      <div className="text-[10px] text-muted-foreground truncate">{label}</div>
+      <div className={`mt-0.5 font-mono text-sm font-bold tabular-nums ${color}`}>{count}</div>
+    </div>
   )
 }

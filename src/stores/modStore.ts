@@ -1,3 +1,4 @@
+let latestLoadModsSeq = 0
 import { create } from 'zustand'
 import { immer } from 'zustand/middleware/immer'
 import type { ModData, LoadOrder, MissingModInfo, OrderSnapshot, SkippedModInfo } from '../types'
@@ -7,6 +8,8 @@ import { useUIStore } from './uiStore'
 import { isIgnoredDependency } from '../config/ignoredMods'
 import { buildModSettingsWriteBackEntries } from '../lib/modSettingsOrder'
 import { isOverrideMod } from '../lib/modOverrides'
+import { runSmartAutoSort, type SmartAutoSortResult } from '../lib/autoSortEngine'
+import { ensureBaseCampaignInWriteEntries } from '../lib/modSettingsCampaignGuard'
 
 interface ModStore {
   allMods: ModData[]
@@ -32,6 +35,10 @@ interface ModStore {
   loadMods: (modsPath: string, gameDataPath: string) => Promise<void>
   activateMod: (uuid: string) => void
   deactivateMod: (uuid: string) => void
+  activateModsBatch: (uuids: string[]) => void
+  deactivateModsBatch: (uuids: string[]) => void
+  toggleAllowOverrideInLoadOrder: (uuid: string) => void
+  smartAutoSortActiveMods: () => SmartAutoSortResult
   removeMod: (uuid: string) => void
   activateAll: () => void
   deactivateAll: () => void
@@ -104,11 +111,13 @@ export const useModStore = create<ModStore>()(
       }),
 
     loadMods: async (modsPath, gameDataPath) => {
+      const requestSeq = ++latestLoadModsSeq
       set((s) => {
         s.isLoading = true
       })
       try {
         const result = await modApi.loadMods(modsPath, gameDataPath)
+        if (requestSeq !== latestLoadModsSeq) return
         const { mods, skipped } = result
         set((s) => {
           s.allMods = mods
@@ -163,9 +172,78 @@ export const useModStore = create<ModStore>()(
           mod.isActive = false
           s.inactiveMods.push(mod)
           s.activeMods.splice(idx, 1)
+          const allIdx = s.allMods.findIndex((m) => m.uuid === uuid)
+          if (allIdx !== -1) s.allMods[allIdx].isActive = false
           updateCurrentOrderDirtyState(s)
         }
       }),
+
+    activateModsBatch: (uuids) =>
+      set((s) => {
+        if (uuids.length === 0) return
+        const targetSet = new Set(uuids.map((u) => u.trim().toLowerCase()))
+        const remainingInactive: ModData[] = []
+        for (const mod of s.inactiveMods) {
+          if (targetSet.has(mod.uuid.trim().toLowerCase())) {
+            mod.isActive = true
+            s.activeMods.push(mod)
+          } else {
+            remainingInactive.push(mod)
+          }
+        }
+        s.inactiveMods = remainingInactive
+        for (const m of s.allMods) {
+          if (targetSet.has(m.uuid.trim().toLowerCase())) m.isActive = true
+        }
+        updateCurrentOrderDirtyState(s)
+      }),
+
+    deactivateModsBatch: (uuids) =>
+      set((s) => {
+        if (uuids.length === 0) return
+        const targetSet = new Set(uuids.map((u) => u.trim().toLowerCase()))
+        const remainingActive: ModData[] = []
+        for (const mod of s.activeMods) {
+          if (targetSet.has(mod.uuid.trim().toLowerCase())) {
+            mod.isActive = false
+            s.inactiveMods.push(mod)
+          } else {
+            remainingActive.push(mod)
+          }
+        }
+        s.activeMods = remainingActive
+        for (const m of s.allMods) {
+          if (targetSet.has(m.uuid.trim().toLowerCase())) m.isActive = false
+        }
+        updateCurrentOrderDirtyState(s)
+      }),
+
+    toggleAllowOverrideInLoadOrder: (uuid) =>
+      set((s) => {
+        const key = uuid.trim().toLowerCase()
+        for (const list of [s.activeMods, s.inactiveMods, s.allMods]) {
+          const item = list.find((m) => m.uuid.trim().toLowerCase() === key)
+          if (item && item.modType !== 'File Override') {
+            item.isForceLoaded = !item.isForceLoaded
+          }
+        }
+        updateCurrentOrderDirtyState(s)
+      }),
+
+    smartAutoSortActiveMods: () => {
+      const currentActive = get().activeMods
+      const normalMods = currentActive.filter((m) => !isOverrideMod(m))
+      const overrideMods = currentActive.filter((m) => isOverrideMod(m))
+      const sortResult = runSmartAutoSort(normalMods)
+      if (sortResult.movedCount > 0) {
+        get().captureOrderSnapshot('执行智能一键排序前')
+        set((s) => {
+          s.activeMods = [...sortResult.sortedMods, ...overrideMods]
+          updateCurrentOrderDirtyState(s)
+        })
+      }
+      return sortResult
+    },
 
     removeMod: (uuid) => {
       set((s) => {
@@ -273,22 +351,34 @@ export const useModStore = create<ModStore>()(
     applyLoadOrder: (order) =>
       set((s) => {
         const allMods = [...s.activeMods, ...s.inactiveMods]
+        const byUuidLower = new Map(allMods.map((m) => [m.uuid.trim().toLowerCase(), m]))
+        const adventureByLower = new Map(
+          s.adventureMods.map((m) => [m.uuid.trim().toLowerCase(), m]),
+        )
+        const seenActive = new Set<string>()
         const missing: MissingModInfo[] = []
 
-        // 按顺序激活
+        // 按顺序激活（O(1) Map 索引 + 大小写无关 UUID 匹配 + 去重）
         const newActive: ModData[] = []
         for (const entry of order.order) {
-          const mod = allMods.find((m) => m.uuid === entry.uuid)
+          const key = entry.uuid.trim().toLowerCase()
+          const adv = adventureByLower.get(key)
+          if (adv) {
+            s.selectedAdventureModUuid = adv.uuid
+            continue
+          }
+          const mod = byUuidLower.get(key)
           if (mod) {
+            if (seenActive.has(key)) continue
+            seenActive.add(key)
             mod.isActive = true
             newActive.push(mod)
-          } else {
+          } else if (!isIgnoredDependency(entry.uuid)) {
             appendMissingMod(missing, { uuid: entry.uuid, name: entry.name })
           }
         }
 
-        const activeUuids = new Set(newActive.map((m) => m.uuid))
-        const newInactive = allMods.filter((m) => !activeUuids.has(m.uuid))
+        const newInactive = allMods.filter((m) => !seenActive.has(m.uuid.trim().toLowerCase()))
         newInactive.forEach((m) => {
           m.isActive = false
         })
@@ -308,9 +398,16 @@ export const useModStore = create<ModStore>()(
         throw new Error(`有 ${exportMods.missing.length} 个依赖模组缺失，请先安装或停用相关模组`)
       }
 
-      const mods = buildModSettingsWriteBackEntries(exportMods.mods)
+      const rawEntries = buildModSettingsWriteBackEntries(exportMods.mods)
+      const mods = ensureBaseCampaignInWriteEntries(rawEntries, true)
       const { settings } = useSettingsStore.getState()
-      await profileApi.writeModSettings(filePath, settings.profilesPath, mods)
+      await profileApi.writeModSettings(
+        filePath,
+        settings.profilesPath,
+        mods,
+        settings.modSettingsSchemaMode ?? 'patch7_8',
+        settings.gameDataPath || undefined,
+      )
     },
 
     getCurrentOrderAsLoadOrder: (name) => {
@@ -448,7 +545,10 @@ export function resolveExportOrder(
   }
 
   const byUuid = new Map(
-    [...state.activeMods, ...state.inactiveMods, ...state.adventureMods].map((m) => [m.uuid, m]),
+    [...state.activeMods, ...state.inactiveMods, ...state.adventureMods].map((m) => [
+      m.uuid.trim().toLowerCase(),
+      m,
+    ]),
   )
   const satisfiedUuids = new Set(
     [...state.activeMods, ...state.inactiveMods, ...state.adventureMods]
@@ -456,20 +556,24 @@ export function resolveExportOrder(
         (mod) => mod.modType === 'Builtin' || (includeAdventure && mod.modType === 'Adventure'),
       )
       .filter((mod) => includeForceLoaded || !isOverrideMod(mod))
-      .map((mod) => mod.uuid.toLowerCase()),
+      .map((mod) => mod.uuid.trim().toLowerCase()),
   )
   const added = new Set<string>()
+  const visiting = new Set<string>()
   const resolved: ModData[] = []
   const missing: MissingModInfo[] = []
 
   function addWithDependencies(mod: ModData) {
-    if (added.has(mod.uuid)) return
+    const modKey = mod.uuid.trim().toLowerCase()
+    if (added.has(modKey) || visiting.has(modKey)) return
+    visiting.add(modKey)
 
     for (const depUuid of mod.dependencies ?? []) {
-      if (!depUuid || added.has(depUuid)) continue
-      const depKey = depUuid.toLowerCase()
+      if (!depUuid) continue
+      const depKey = depUuid.trim().toLowerCase()
+      if (!depKey || added.has(depKey) || visiting.has(depKey)) continue
       if (satisfiedUuids.has(depKey) || isIgnoredDependency(depUuid)) continue
-      const dep = byUuid.get(depUuid)
+      const dep = byUuid.get(depKey)
       if (dep) {
         addWithDependencies(dep)
       } else {
@@ -481,7 +585,8 @@ export function resolveExportOrder(
       }
     }
 
-    added.add(mod.uuid)
+    visiting.delete(modKey)
+    added.add(modKey)
     resolved.push(mod)
   }
 
