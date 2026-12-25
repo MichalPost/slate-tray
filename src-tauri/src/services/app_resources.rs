@@ -128,7 +128,7 @@ mod tests {
         let features = app_features();
 
         assert!(features.script_extender);
-        assert!(!features.nexus_mods);
-        assert!(!features.workshop);
+        assert!(features.nexus_mods);
+        assert!(features.workshop);
     }
 }

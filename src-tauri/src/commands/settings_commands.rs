@@ -1217,8 +1217,8 @@ mod tests {
         assert_eq!(config.default_pathways.steam.app_id, "1086940");
         assert_eq!(config.default_pathways.gog.app_id, "360014030297");
         assert!(config.app_features.script_extender);
-        assert!(!config.app_features.nexus_mods);
-        assert!(!config.app_features.workshop);
+        assert!(config.app_features.nexus_mods);
+        assert!(config.app_features.workshop);
     }
 
     #[test]

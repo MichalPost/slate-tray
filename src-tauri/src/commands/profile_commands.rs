@@ -926,7 +926,11 @@ mod tests {
             .unwrap();
 
         assert_eq!(created.name, "Public");
-        assert_eq!(created.mod_settings_path, root.join("Public").join("modsettings.lsx").to_string_lossy());
+        let canonical_root = canonicalize_profiles_root(&root.to_string_lossy()).unwrap();
+        assert_eq!(
+            created.mod_settings_path,
+            path_to_string(&canonical_root.join("Public").join("modsettings.lsx"))
+        );
         assert!(root.join("Public").is_dir());
         assert!(!root.join("Public").join("modsettings.lsx").exists());
         std::fs::remove_dir_all(root).unwrap();
@@ -949,9 +953,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(copied.name, "Public Copy");
+        let canonical_root = canonicalize_profiles_root(&root.to_string_lossy()).unwrap();
         assert_eq!(
             copied.mod_settings_path,
-            root.join("Public Copy").join("modsettings.lsx").to_string_lossy()
+            path_to_string(&canonical_root.join("Public Copy").join("modsettings.lsx"))
         );
         assert_eq!(
             std::fs::read_to_string(root.join("Public Copy").join("modsettings.lsx")).unwrap(),
@@ -980,9 +985,10 @@ mod tests {
         .unwrap();
 
         assert_eq!(renamed.name, "Renamed");
+        let canonical_root = canonicalize_profiles_root(&root.to_string_lossy()).unwrap();
         assert_eq!(
             renamed.mod_settings_path,
-            root.join("Renamed").join("modsettings.lsx").to_string_lossy()
+            path_to_string(&canonical_root.join("Renamed").join("modsettings.lsx"))
         );
         assert!(!root.join("Public").exists());
         assert_eq!(
