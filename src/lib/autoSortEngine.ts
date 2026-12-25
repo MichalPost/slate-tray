@@ -187,9 +187,30 @@ export function runSmartAutoSort(activeMods: ModData[]): SmartAutoSortResult {
     }
   }
 
+  const effectiveScore = new Map<string, number>(rankScore)
+  for (let pass = 0; pass < uniqueKeys.length; pass += 1) {
+    let changed = false
+    for (const [depKey, targets] of dependents.entries()) {
+      let best = effectiveScore.get(depKey) ?? 0
+      for (const target of targets) {
+        const targetScore = effectiveScore.get(target) ?? 0
+        if (targetScore < best) {
+          best = targetScore
+        }
+      }
+      if (best < (effectiveScore.get(depKey) ?? 0)) {
+        effectiveScore.set(depKey, best)
+        changed = true
+      }
+    }
+    if (!changed) break
+  }
+
   const compareKeys = (a: string, b: string) => {
-    const scoreDiff = (rankScore.get(a) ?? 0) - (rankScore.get(b) ?? 0)
+    const scoreDiff = (effectiveScore.get(a) ?? 0) - (effectiveScore.get(b) ?? 0)
     if (scoreDiff !== 0) return scoreDiff
+    const ownDiff = (rankScore.get(a) ?? 0) - (rankScore.get(b) ?? 0)
+    if (ownDiff !== 0) return ownDiff
     return (origIndex.get(a) ?? 0) - (origIndex.get(b) ?? 0)
   }
 

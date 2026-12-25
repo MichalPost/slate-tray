@@ -32,40 +32,52 @@ describe('releaseVerification', () => {
   })
 
   test('case 3', () => {
-    assert.equal(
+    assert.deepEqual(
       summarizeBuildArtifactCheck({
         releaseDirExists: false,
         bundleDirExists: false,
-        bundleEntryCount: 0,
+        installerFiles: [],
       }),
-      'Tauri build did not produce src-tauri/target/release.',
+      {
+        ready: false,
+        summary: '未找到 src-tauri/target/release 构建输出目录',
+      },
     )
 
-    assert.equal(
+    assert.deepEqual(
       summarizeBuildArtifactCheck({
         releaseDirExists: true,
         bundleDirExists: false,
-        bundleEntryCount: 0,
+        installerFiles: [],
       }),
-      'Tauri build did not produce src-tauri/target/release/bundle.',
+      {
+        ready: false,
+        summary: '未在 src-tauri/target/release/bundle 中检测到 Windows 安装包 (.exe / .msi)',
+      },
     )
 
-    assert.equal(
+    assert.deepEqual(
       summarizeBuildArtifactCheck({
         releaseDirExists: true,
         bundleDirExists: true,
-        bundleEntryCount: 0,
+        installerFiles: [],
       }),
-      'Tauri build bundle directory is empty.',
+      {
+        ready: false,
+        summary: '未在 src-tauri/target/release/bundle 中检测到 Windows 安装包 (.exe / .msi)',
+      },
     )
 
-    assert.equal(
+    assert.deepEqual(
       summarizeBuildArtifactCheck({
         releaseDirExists: true,
         bundleDirExists: true,
-        bundleEntryCount: 3,
+        installerFiles: ['app_3.0.0_x64-setup.exe', 'app_3.0.0_x64_zh-CN.msi'],
       }),
-      'Tauri build artifacts verified (3 bundle entries).',
+      {
+        ready: true,
+        summary: '已就绪：检测到 2 个安装包产物 (app_3.0.0_x64-setup.exe, app_3.0.0_x64_zh-CN.msi)',
+      },
     )
   })
 })

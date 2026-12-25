@@ -1,4 +1,4 @@
-import { describe, test } from 'bun:test'
+import { beforeEach, describe, test } from 'bun:test'
 import assert from 'node:assert/strict'
 import { useUIStore } from '../stores/uiStore'
 
@@ -11,7 +11,9 @@ describe('uiLogStore', () => {
     })
   }
 
-  resetUIStore()
+  beforeEach(() => {
+    resetUIStore()
+  })
 
   test('case 1', () => {
     const state = useUIStore.getState()
@@ -24,8 +26,6 @@ describe('uiLogStore', () => {
     assert.equal(typeof logs[0]?.timestamp, 'number')
   })
 
-  resetUIStore()
-
   test('case 2', () => {
     const state = useUIStore.getState()
     state.addLog('warning', '导出时发现缺失依赖', '缺少 SomeMod')
@@ -36,8 +36,6 @@ describe('uiLogStore', () => {
     assert.equal(logs[0]?.details, '缺少 SomeMod')
     assert.equal(logs[1]?.level, 'error')
   })
-
-  resetUIStore()
 
   test('case 3', () => {
     const state = useUIStore.getState()
@@ -51,8 +49,6 @@ describe('uiLogStore', () => {
     assert.equal(useUIStore.getState().logsOpen, true)
   })
 
-  resetUIStore()
-
   test('case 4', () => {
     const state = useUIStore.getState()
     state.addAlert('success', '已导入模组', 0)
@@ -63,8 +59,6 @@ describe('uiLogStore', () => {
     assert.equal(current.logs[0]?.message, '已导入模组')
     assert.equal(current.logs[0]?.level, 'success')
   })
-
-  resetUIStore()
 
   test('case 5', () => {
     const state = useUIStore.getState()

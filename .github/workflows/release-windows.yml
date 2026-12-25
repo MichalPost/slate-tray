@@ -21,7 +21,7 @@ jobs:
 
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Setup Bun Runtime
         uses: oven-sh/setup-bun@v2
@@ -29,7 +29,7 @@ jobs:
           bun-version: latest
 
       - name: Setup .NET 8 SDK
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6.1.0
         with:
           dotnet-version: '8.0.x'
 
@@ -108,7 +108,7 @@ jobs:
           uploadUpdaterJson: ${{ steps.signing.outputs.has_key == 'true' }}
 
       - name: Upload Windows Installer Artifacts (.exe & .msi)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: slate-tray-windows-x64
           if-no-files-found: error
