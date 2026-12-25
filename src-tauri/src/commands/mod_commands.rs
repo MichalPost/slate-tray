@@ -1262,6 +1262,7 @@ where
         info_metadata,
         inferred_nexus_mod_id: infer_nexus_mod_id_from_archive_name(archive_path),
     })
+}
 
 fn classify_import_operation(
     source_file_name: &str,
