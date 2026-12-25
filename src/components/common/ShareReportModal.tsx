@@ -28,7 +28,8 @@ import {
 
 export function ShareReportModal() {
   const { shareReportOpen, closeShareReport, addAlert } = useUIStore()
-  const { activeMods, currentOrder, missingMods, skippedMods } = useModStore()
+  const { activeMods, loadOrders, selectedOrderIndex, currentOrderReferenceName, missingMods, skippedMods } = useModStore()
+  const currentOrder = loadOrders[selectedOrderIndex] ?? null
   const { settings, currentProfile } = useSettingsStore()
 
   const [format, setFormat] = useState<ModlistReportFormat>('markdown')
@@ -77,7 +78,7 @@ export function ShareReportModal() {
         gameVersion: gameVersion || undefined,
         scriptExtenderInstalled: seInstalled,
         profileName: currentProfile || settings.currentProfileName || 'Public',
-        orderName: currentOrder?.name || '当前顺序',
+        orderName: currentOrder?.name || currentOrderReferenceName || '当前顺序',
         schemaMode: settings.modSettingsSchemaMode ?? 'patch7_8',
         missingModsCount: missingMods.length,
         skippedModsCount: skippedMods.length,
@@ -95,6 +96,7 @@ export function ShareReportModal() {
       settings.modSettingsSchemaMode,
       settings.modSourceOverrides,
       currentOrder?.name,
+      currentOrderReferenceName,
       missingMods.length,
       skippedMods.length,
       redactPaths,

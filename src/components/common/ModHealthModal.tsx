@@ -38,8 +38,24 @@ function joinPathSafe(dir: string, file: string) {
   return `${dir.replace(/[\\/]+$/, '')}${sep}${file}`
 }
 
+const ACTION_LABELS: Record<ModHealthActionItem['action'], string> = {
+  autoFixDependencies: '一键启用并排序',
+  fixDependencyOrder: '修复依赖顺序',
+  removeBlockedMods: '移除阻断模组',
+  installMissingDependencies: '查看缺失依赖',
+  openUpdatesView: '前往更新审计',
+  selectDuplicateUuid: '定位重复 UUID',
+  selectDuplicateFile: '定位重复文件',
+  selectDuplicateFolder: '定位重复目录',
+  selectInvalidFolder: '定位非法目录',
+  deleteDuplicateUuid: '清理重复 UUID',
+  deleteDuplicateFile: '清理重复文件',
+  deleteDuplicateFolder: '清理重复目录',
+}
+
 export function ModHealthModal() {
   const {
+    allMods,
     activeMods,
     inactiveMods,
     adventureMods,
@@ -64,6 +80,11 @@ export function ModHealthModal() {
     setPakConflictsScanning,
   } = useUIStore()
 
+  const allModsByUuid = useMemo(
+    () => new Map(allMods.map((m) => [m.uuid.trim().toLowerCase(), m])),
+    [allMods],
+  )
+
   // 性能优化：仅在弹窗打开时执行重型图拓扑与冲突汇总计算
   const health = useMemo(() => {
     if (!modHealthOpen) return null
@@ -72,7 +93,6 @@ export function ModHealthModal() {
       inactiveMods,
       adventureMods,
       selectedAdventureModUuid,
-      modSourceOverrides: settings.modSourceOverrides,
     })
     const actionItems = buildModHealthActionItems(summary)
     const issueCount = getModHealthIssueCount(summary)
@@ -84,7 +104,6 @@ export function ModHealthModal() {
     inactiveMods,
     adventureMods,
     selectedAdventureModUuid,
-    settings.modSourceOverrides,
   ])
 
   async function handleDeepScanPakConflicts() {
@@ -134,9 +153,12 @@ export function ModHealthModal() {
 
   function handleRemoveBlocked() {
     const result = useModStore.getState().removeModsBlockedByMissingDependencies()
-    const msg = describeBlockedModsFollowUp(result)
+    const followUp = describeBlockedModsFollowUp(result)
     document.dispatchEvent(new CustomEvent('import-postflight:health-changed'))
-    addAlert(result.remainingMissingCount > 0 ? 'warning' : 'success', msg)
+    addAlert(followUp.level, followUp.message)
+    if (followUp.shouldOpenMissingMods) {
+      openMissingMods()
+    }
   }
 
   function selectModsInWorkspace(uuids: string[]) {
@@ -157,46 +179,81 @@ export function ModHealthModal() {
   }
 
   function handleActionItem(item: ModHealthActionItem) {
+    const openDuplicateExtras = (
+      groups: Array<{ mods: Array<{ uuid: string; name: string; fileName: string }> }>,
+      reason: string,
+    ) => {
+      if (!settings.modsPath) return
+      const extras = groups.flatMap((g) =>
+        g.mods
+          .slice(1)
+          .map((m) => {
+            const full = allModsByUuid.get(m.uuid.trim().toLowerCase())
+            if (!m.fileName || full?.isEditorMod) return null
+            return {
+              uuid: m.uuid,
+              name: m.name,
+              filePath: full?.filePath || joinPathSafe(settings.modsPath, m.fileName),
+              reason,
+            }
+          })
+          .filter((x): x is { uuid: string; name: string; filePath: string; reason: string } =>
+            Boolean(x),
+          ),
+      )
+      if (extras.length > 0) openDeleteConfirm(extras)
+    }
+
     switch (item.action) {
-      case 'auto-fix':
+      case 'autoFixDependencies':
+      case 'fixDependencyOrder':
         handleAutoFixOrder()
         break
-      case 'remove-blocked-mods':
+      case 'removeBlockedMods':
         handleRemoveBlocked()
         break
-      case 'open-missing-mods':
+      case 'installMissingDependencies':
         openMissingMods()
         break
-      case 'open-updates':
+      case 'openUpdatesView':
         closeModHealth()
         setTab('updates')
         document.dispatchEvent(new CustomEvent('updates:focus-compatibility-risk'))
         break
-      case 'select-duplicate-uuid':
+      case 'selectDuplicateUuid':
         if (health) {
           selectModsInWorkspace(
             health.summary.duplicateUuids.flatMap((g) => g.mods.map((m) => m.uuid)),
           )
         }
         break
-      case 'select-duplicate-file':
+      case 'selectDuplicateFile':
         if (health) {
           selectModsInWorkspace(
             health.summary.duplicateFiles.flatMap((g) => g.mods.map((m) => m.uuid)),
           )
         }
         break
-      case 'select-duplicate-folder':
+      case 'selectDuplicateFolder':
         if (health) {
           selectModsInWorkspace(
             health.summary.duplicateFolders.flatMap((g) => g.mods.map((m) => m.uuid)),
           )
         }
         break
-      case 'select-invalid-folders':
+      case 'selectInvalidFolder':
         if (health) {
-          selectModsInWorkspace(health.summary.invalidFolders.map((w) => w.mod.uuid))
+          selectModsInWorkspace(health.summary.invalidFolders.map((w) => w.uuid))
         }
+        break
+      case 'deleteDuplicateUuid':
+        if (health) openDuplicateExtras(health.summary.duplicateUuids, '重复 UUID 冲突副本')
+        break
+      case 'deleteDuplicateFile':
+        if (health) openDuplicateExtras(health.summary.duplicateFiles, '重复文件冲突副本')
+        break
+      case 'deleteDuplicateFolder':
+        if (health) openDuplicateExtras(health.summary.duplicateFolders, '重复目录冲突副本')
         break
       default:
         break
@@ -401,21 +458,19 @@ export function ModHealthModal() {
                             <span className="text-xs font-semibold text-foreground">
                               {item.title}
                             </span>
-                            <Badge variant={item.blocking ? 'error' : 'warning'}>
-                              {item.count} 项
+                            <Badge variant={item.tone === 'danger' ? 'error' : 'warning'}>
+                              {item.tone === 'danger' ? '阻断' : '建议'}
                             </Badge>
                           </div>
-                          {item.actionLabel && (
-                            <Button
-                              size="xs"
-                              variant={item.blocking ? 'primary' : 'secondary'}
-                              onClick={() => handleActionItem(item)}
-                            >
-                              {item.actionLabel}
-                            </Button>
-                          )}
+                          <Button
+                            size="xs"
+                            variant={item.tone === 'danger' ? 'primary' : 'secondary'}
+                            onClick={() => handleActionItem(item)}
+                          >
+                            {ACTION_LABELS[item.action]}
+                          </Button>
                         </div>
-                        <p className="text-xs text-muted-foreground">{item.description}</p>
+                        <p className="text-xs text-muted-foreground">{item.detail}</p>
                       </Card>
                     ))}
                   </div>
@@ -432,13 +487,15 @@ export function ModHealthModal() {
                         <span className="text-xs font-semibold text-destructive">循环依赖环路</span>
                         <Badge variant="error">阻断自动拓扑</Badge>
                       </div>
-                      <div className="text-xs text-foreground">{c.names.join(' → ')}</div>
+                      <div className="text-xs text-foreground">
+                        {c.modUuids.map((id) => allModsByUuid.get(id.toLowerCase())?.name ?? id).join(' → ')}
+                      </div>
                     </Card>
                   ))}
                   {health.summary.missingDependencies.map((m) => (
-                    <Card key={`miss-${m.mod.uuid}-${m.dependencyUuid}`} className="p-3 gap-1">
+                    <Card key={`miss-${m.sourceModUuid}-${m.dependencyUuid}`} className="p-3 gap-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-foreground">{m.mod.name}</span>
+                        <span className="text-xs font-semibold text-foreground">{m.sourceModName}</span>
                         <Badge variant="error">缺失外部依赖</Badge>
                       </div>
                       <div className="font-mono text-[11px] text-muted-foreground">
@@ -447,21 +504,20 @@ export function ModHealthModal() {
                     </Card>
                   ))}
                   {health.summary.inactiveDependencies.map((m) => (
-                    <Card key={`inact-${m.mod.uuid}-${m.dependency.uuid}`} className="p-3 gap-1">
+                    <Card key={`inact-${m.sourceModUuid}-${m.dependencyUuid}`} className="p-3 gap-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-foreground">
-                          {m.mod.name} → 需要激活「{m.dependency.name}」
+                          {m.sourceModName} → 需要激活「{m.dependencyName}」
                         </span>
                         <Badge variant="warning">本地未激活</Badge>
                       </div>
                     </Card>
                   ))}
                   {health.summary.dependencyOrderWarnings.map((w) => (
-                    <Card key={`ord-${w.mod.uuid}-${w.dependency.uuid}`} className="p-3 gap-1">
+                    <Card key={`ord-${w.modUuid}-${w.dependencyUuid}`} className="p-3 gap-1">
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-xs font-semibold text-foreground">
-                          {w.mod.name} (#{w.modIndex + 1}) 排在了前置 {w.dependency.name} (#
-                          {w.dependencyIndex + 1}) 之前
+                          {w.modName} 排在了前置 {w.dependencyName} 之前
                         </span>
                         <Badge variant="warning">顺序倒置</Badge>
                       </div>
@@ -483,10 +539,10 @@ export function ModHealthModal() {
               <ScrollArea className="h-72 rounded-lg border border-border bg-muted/20 p-3">
                 <div className="space-y-2.5">
                   {health.summary.duplicateUuids.map((dup) => (
-                    <Card key={`dupuuid-${dup.uuid}`} className="border-destructive/35 p-3 gap-1.5">
+                    <Card key={`dupuuid-${dup.normalizedUuid}`} className="border-destructive/35 p-3 gap-1.5">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="font-mono text-xs font-semibold text-foreground">
-                          重复 UUID: {dup.uuid}
+                          重复 UUID: {dup.mods[0]?.uuid ?? dup.normalizedUuid}
                         </span>
                         <div className="flex gap-1.5">
                           <Button
@@ -503,13 +559,27 @@ export function ModHealthModal() {
                               onClick={() => {
                                 const extras = dup.mods
                                   .slice(1)
-                                  .filter((m) => m.fileName && !m.isEditorMod)
-                                  .map((m) => ({
-                                    uuid: m.uuid,
-                                    name: m.name,
-                                    filePath: m.filePath || joinPathSafe(settings.modsPath, m.fileName),
-                                    reason: '重复 UUID 冲突副本',
-                                  }))
+                                  .map((m) => {
+                                    const full = allModsByUuid.get(m.uuid.trim().toLowerCase())
+                                    if (!m.fileName || full?.isEditorMod) return null
+                                    return {
+                                      uuid: m.uuid,
+                                      name: m.name,
+                                      filePath:
+                                        full?.filePath || joinPathSafe(settings.modsPath, m.fileName),
+                                      reason: '重复 UUID 冲突副本',
+                                    }
+                                  })
+                                  .filter(
+                                    (
+                                      x,
+                                    ): x is {
+                                      uuid: string
+                                      name: string
+                                      filePath: string
+                                      reason: string
+                                    } => Boolean(x),
+                                  )
                                 if (extras.length > 0) openDeleteConfirm(extras)
                               }}
                             >

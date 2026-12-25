@@ -108,15 +108,9 @@ export function MainModView() {
 
   const inspectedMod = useMemo(() => {
     if (focusedSide === 'active') {
-      return (
-        findSelectedMod(activeByUuid, selectedActiveMod) ??
-        findSelectedMod(inactiveByUuid, selectedInactiveMod)
-      )
+      return findSelectedMod(activeByUuid, inactiveByUuid, selectedActiveMod, selectedInactiveMod)
     }
-    return (
-      findSelectedMod(inactiveByUuid, selectedInactiveMod) ??
-      findSelectedMod(activeByUuid, selectedActiveMod)
-    )
+    return findSelectedMod(inactiveByUuid, activeByUuid, selectedInactiveMod, selectedActiveMod)
   }, [focusedSide, activeByUuid, inactiveByUuid, selectedActiveMod, selectedInactiveMod])
 
   // 检测已激活模组是否依赖脚本扩展器并提示
@@ -124,11 +118,15 @@ export function MainModView() {
     const needsSe = activeMods.some((m) => m.osirisModStatus === 'SCRIPTS')
     if (!needsSe || (!settings.gameExecutablePath && !settings.gameDataPath)) return
     let cancelled = false
-    getCachedScriptExtenderStatus(
-      settings.gameExecutablePath,
-      settings.gameDataPath || undefined,
-      settingsApi.checkScriptExtenderInstallation,
-    )
+    getCachedScriptExtenderStatus({
+      gameExecutablePath: settings.gameExecutablePath,
+      gameDataPath: settings.gameDataPath || undefined,
+      load: () =>
+        settingsApi.checkScriptExtenderInstallation(
+          settings.gameExecutablePath,
+          settings.gameDataPath || undefined,
+        ),
+    })
       .then((status) => {
         if (!cancelled && !status.installed) {
           addAlert(
@@ -273,8 +271,8 @@ export function MainModView() {
     async (uuids: string[]) => {
       if (!settings.modsPath || uuids.length === 0) return
       const candidates = [
-        ...selectModsByUuid(activeByUuid, uuids),
-        ...selectModsByUuid(inactiveByUuid, uuids),
+        ...selectModsByUuid(activeMods, uuids),
+        ...selectModsByUuid(inactiveMods, uuids),
       ].filter((m) => m.fileName && !m.isEditorMod)
       if (candidates.length === 0) return
 
@@ -328,8 +326,8 @@ export function MainModView() {
     [
       settings.modsPath,
       settings.lastExtractOutputPath,
-      activeByUuid,
-      inactiveByUuid,
+      activeMods,
+      inactiveMods,
       saveSettings,
       setProgress,
       resetProgress,
@@ -368,9 +366,9 @@ export function MainModView() {
       handleBatchDeactivate()
     } else if (action === 'deleteSelectedMods') {
       const uuids = focusedSide === 'active' ? selectedActiveMods : selectedInactiveMods
-      const map = focusedSide === 'active' ? activeByUuid : inactiveByUuid
+      const list = focusedSide === 'active' ? activeMods : inactiveMods
       const sep = settings.modsPath.includes('/') && !settings.modsPath.includes('\\') ? '/' : '\\'
-      const targets = selectModsByUuid(map, uuids)
+      const targets = selectModsByUuid(list, uuids)
         .filter((m) => m.fileName && !m.isEditorMod)
         .map((m) => ({
           uuid: m.uuid,
@@ -433,11 +431,11 @@ export function MainModView() {
         const delta = e.key === 'ArrowDown' ? 1 : -1
         if (focusedSide === 'active' && visibleActiveMods.length > 0) {
           e.preventDefault()
-          const next = findAdjacentVisibleUuid(visibleActiveMods, selectedActiveMod, delta)
+          const next = findAdjacentVisibleUuid(visibleActiveMods, activeMods, selectedActiveMod, delta)
           if (next) selectActiveMod(next)
         } else if (focusedSide === 'inactive' && visibleInactiveMods.length > 0) {
           e.preventDefault()
-          const next = findAdjacentVisibleUuid(visibleInactiveMods, selectedInactiveMod, delta)
+          const next = findAdjacentVisibleUuid(visibleInactiveMods, inactiveMods, selectedInactiveMod, delta)
           if (next) selectInactiveMod(next)
         }
       }
@@ -451,6 +449,8 @@ export function MainModView() {
     selectedInactiveMod,
     visibleActiveMods,
     visibleInactiveMods,
+    activeMods,
+    inactiveMods,
     handleBatchActivate,
     handleBatchDeactivate,
     moveToTop,

@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Bell, CheckCircle2, DownloadCloud, Laptop, Loader2, Monitor, Moon, Power, RotateCcw, Sun } from 'lucide-react'
+import { Bell, DownloadCloud, Laptop, Loader2, Monitor, Moon, Sun } from 'lucide-react'
 import { enable as enableAutostart, disable as disableAutostart, isEnabled as isAutostartEnabled } from '@tauri-apps/plugin-autostart'
 import { isPermissionGranted, requestPermission, sendNotification } from '@tauri-apps/plugin-notification'
 import { saveWindowState, StateFlags } from '@tauri-apps/plugin-window-state'

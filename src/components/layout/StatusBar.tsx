@@ -22,13 +22,15 @@ import { Separator } from '@/components/ui/separator'
 import { useModStore } from '../../stores/modStore'
 import { useUIStore } from '../../stores/uiStore'
 import { useSettingsStore } from '../../stores/settingsStore'
-import { buildModHealthReport } from '../../lib/modHealth'
+import { buildModHealthSummary, getModHealthIssueCount } from '../../lib/modHealth'
 import { isOverrideMod } from '../../lib/modOverrides'
 
 export function StatusBar() {
   const {
     activeMods,
     inactiveMods,
+    adventureMods,
+    selectedAdventureModUuid,
     missingMods,
     skippedMods,
     activeFilter,
@@ -57,14 +59,15 @@ export function StatusBar() {
     const overrideCount =
       activeMods.filter(isOverrideMod).length + inactiveMods.filter(isOverrideMod).length
     const modFixerCount = activeMods.filter((m) => m.osirisModStatus === 'MODFIXER').length
-    const report = buildModHealthReport(activeMods, [...activeMods, ...inactiveMods])
-    const issueCount =
-      report.missingDependencyItems.length +
-      report.inactiveDependencyItems.length +
-      report.orderViolationItems.length +
-      report.duplicateUuidItems.length
+    const summary = buildModHealthSummary({
+      activeMods,
+      inactiveMods,
+      adventureMods,
+      selectedAdventureModUuid,
+    })
+    const issueCount = getModHealthIssueCount(summary)
     return { overrideCount, modFixerCount, issueCount }
-  }, [activeMods, inactiveMods])
+  }, [activeMods, inactiveMods, adventureMods, selectedAdventureModUuid])
 
   const hasFilters = Boolean(activeFilter.trim() || inactiveFilter.trim())
 

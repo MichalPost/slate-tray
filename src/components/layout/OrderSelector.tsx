@@ -36,7 +36,7 @@ import { useModStore } from '../../stores/modStore'
 import { useSettingsStore } from '../../stores/settingsStore'
 import { useUIStore } from '../../stores/uiStore'
 import { buildLoadOrderPresetCatalog } from '../../lib/loadOrderPresetCatalog'
-import { buildOrderDiff, formatOrderDiffReport } from '../../lib/orderDiff'
+import { buildLoadOrderDiff, formatLoadOrderDiffReport } from '../../lib/orderDiff'
 import { emitAppEvent, subscribeAppEvent } from '../../lib/appEvents'
 import type { LoadOrder } from '../../types'
 
@@ -44,12 +44,14 @@ export function OrderSelector() {
   const {
     activeMods,
     loadOrders,
-    currentOrder,
-    isOrderDirty,
+    selectedOrderIndex,
+    hasUnsavedOrderChanges,
     setLoadOrders,
     applyLoadOrder,
     captureOrderSnapshot,
   } = useModStore()
+  const currentOrder = loadOrders[selectedOrderIndex] ?? null
+  const isOrderDirty = hasUnsavedOrderChanges
   const {
     settings,
     save: saveSettings,
@@ -90,15 +92,14 @@ export function OrderSelector() {
     })
   }, [loadOrders, currentOrder?.filePath, addAlert])
 
-  const catalog = useMemo(
+  const catalogItems = useMemo(
     () =>
-      buildLoadOrderPresetCatalog({
-        orders: loadOrders,
-        presetMeta: settings.loadOrderPresetMeta,
-        currentOrderFilePath: currentOrder?.filePath ?? null,
-        query: searchQuery,
-      }),
-    [loadOrders, settings.loadOrderPresetMeta, currentOrder?.filePath, searchQuery],
+      buildLoadOrderPresetCatalog(
+        loadOrders,
+        settings.loadOrderPresetMeta,
+        searchQuery,
+      ).flatMap((section) => section.items),
+    [loadOrders, settings.loadOrderPresetMeta, searchQuery],
   )
 
   async function handleSelectOrder(order: LoadOrder) {
@@ -185,22 +186,11 @@ export function OrderSelector() {
 
   const orderDiff = useMemo(() => {
     if (!diffTargetOrder) return null
-    const liveAsOrder: LoadOrder = {
-      name: currentOrder?.name ? `${currentOrder.name} (当前内存顺序)` : '当前顺序',
-      order: activeMods
-        .filter((m) => !m.isForceLoaded)
-        .map((m) => ({
-          uuid: m.uuid,
-          name: m.name,
-          fileName: m.fileName,
-          folder: m.folder,
-          version: m.version,
-          author: m.author,
-        })),
-      isModSettings: false,
-    }
-    return buildOrderDiff(diffTargetOrder, liveAsOrder)
-  }, [diffTargetOrder, currentOrder?.name, activeMods])
+    return buildLoadOrderDiff(
+      activeMods.filter((m) => !m.isForceLoaded),
+      diffTargetOrder,
+    )
+  }, [diffTargetOrder, activeMods])
 
   return (
     <>
@@ -245,12 +235,12 @@ export function OrderSelector() {
 
           <ScrollArea className="max-h-60">
             <div className="space-y-1 pr-1">
-              {catalog.items.length === 0 ? (
+              {catalogItems.length === 0 ? (
                 <div className="py-5 text-center text-xs text-muted-foreground">
                   {loadOrders.length === 0 ? '暂无已保存的加载顺序预设' : '未找到匹配的预设'}
                 </div>
               ) : (
-                catalog.items.map((item) => {
+                catalogItems.map((item) => {
                   const isCurrent =
                     Boolean(currentOrder?.filePath) &&
                     currentOrder?.filePath === item.order.filePath
@@ -278,9 +268,9 @@ export function OrderSelector() {
                           </Badge>
                           {isCurrent && <Check className="size-3 text-primary" />}
                         </span>
-                        {item.note && (
+                        {item.meta.note && (
                           <span className="w-full truncate text-[10px] text-muted-foreground">
-                            {item.note}
+                            {item.meta.note}
                           </span>
                         )}
                       </Button>
@@ -289,11 +279,11 @@ export function OrderSelector() {
                         <Button
                           variant="ghost"
                           size="icon-xs"
-                          title={item.starred ? '取消星标收藏' : '设为星标预设'}
+                          title={item.meta.starred ? '取消星标收藏' : '设为星标预设'}
                           onClick={() => void handleToggleStar(item.order)}
                         >
                           <Star
-                            className={`size-3 ${item.starred ? 'fill-warning text-warning' : 'text-muted-foreground'}`}
+                            className={`size-3 ${item.meta.starred ? 'fill-warning text-warning' : 'text-muted-foreground'}`}
                           />
                         </Button>
                         <Button
@@ -303,7 +293,7 @@ export function OrderSelector() {
                           onClick={() => {
                             setOpen(false)
                             setNoteTarget(item.order)
-                            setNoteDraft(item.note)
+                            setNoteDraft(item.meta.note)
                           }}
                         >
                           <StickyNote className="size-3" />
@@ -499,31 +489,33 @@ export function OrderSelector() {
           {orderDiff ? (
             <div className="space-y-3">
               <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="success">新增 {orderDiff.added.length}</Badge>
-                <Badge variant="error">移除 {orderDiff.removed.length}</Badge>
+                <Badge variant="success">新增 {orderDiff.onlyCurrent.length}</Badge>
+                <Badge variant="error">移除 {orderDiff.onlyTarget.length}</Badge>
                 <Badge variant="warning">位置移动 {orderDiff.moved.length}</Badge>
                 <Badge variant="outline">未变化 {orderDiff.unchangedCount}</Badge>
               </div>
 
               <ScrollArea className="h-72 rounded-xl border border-border bg-muted/25 p-3">
                 <div className="space-y-2.5 text-xs">
-                  {orderDiff.identical ? (
+                  {orderDiff.onlyCurrent.length === 0 &&
+                  orderDiff.onlyTarget.length === 0 &&
+                  orderDiff.moved.length === 0 ? (
                     <div className="py-10 text-center text-muted-foreground">
                       当前内存加载顺序与预设「{diffTargetOrder?.name}」完全一致！
                     </div>
                   ) : (
                     <>
-                      {orderDiff.added.length > 0 && (
+                      {orderDiff.onlyCurrent.length > 0 && (
                         <Card>
                           <CardContent className="p-2.5 space-y-1">
                             <div className="font-semibold text-success">
-                              当前新增激活 ({orderDiff.added.length})
+                              当前新增激活 ({orderDiff.onlyCurrent.length})
                             </div>
-                            {orderDiff.added.map((item) => (
+                            {orderDiff.onlyCurrent.map((item) => (
                               <div key={item.uuid} className="flex justify-between text-[11px]">
                                 <span className="font-medium text-foreground">{item.name}</span>
                                 <span className="font-mono text-muted-foreground">
-                                  #{item.currentIndex + 1}
+                                  #{item.position}
                                 </span>
                               </div>
                             ))}
@@ -531,17 +523,17 @@ export function OrderSelector() {
                         </Card>
                       )}
 
-                      {orderDiff.removed.length > 0 && (
+                      {orderDiff.onlyTarget.length > 0 && (
                         <Card>
                           <CardContent className="p-2.5 space-y-1">
                             <div className="font-semibold text-destructive">
-                              较基准预设已移除 ({orderDiff.removed.length})
+                              较基准预设已移除 ({orderDiff.onlyTarget.length})
                             </div>
-                            {orderDiff.removed.map((item) => (
+                            {orderDiff.onlyTarget.map((item) => (
                               <div key={item.uuid} className="flex justify-between text-[11px]">
                                 <span className="font-medium text-foreground">{item.name}</span>
                                 <span className="font-mono text-muted-foreground">
-                                  原 #{item.baseIndex + 1}
+                                  原 #{item.position}
                                 </span>
                               </div>
                             ))}
@@ -559,7 +551,7 @@ export function OrderSelector() {
                               <div key={item.uuid} className="flex justify-between text-[11px]">
                                 <span className="font-medium text-foreground">{item.name}</span>
                                 <span className="font-mono text-muted-foreground">
-                                  #{item.baseIndex + 1} → #{item.currentIndex + 1}
+                                  #{item.targetPosition} → #{item.currentPosition}
                                 </span>
                               </div>
                             ))}
@@ -584,11 +576,7 @@ export function OrderSelector() {
               <Button
                 variant="primary"
                 onClick={() => {
-                  const text = formatOrderDiffReport(
-                    diffTargetOrder.name,
-                    currentOrder?.name || '当前顺序',
-                    orderDiff,
-                  )
+                  const text = formatLoadOrderDiffReport(diffTargetOrder.name, orderDiff)
                   void writeText(text)
                     .then(() => addAlert('success', '已复制顺序对比差异报告'))
                     .catch(() => addAlert('warning', '复制对比报告失败'))

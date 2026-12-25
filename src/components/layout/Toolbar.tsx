@@ -28,7 +28,6 @@ import {
   FolderArchive,
   LogsIcon,
   Plus,
-  Palette,
   Check,
   PackageOpen,
   BellDot,
@@ -47,7 +46,7 @@ import { OrderSelector } from './OrderSelector'
 import { CampaignSelector } from './CampaignSelector'
 import { Badge } from '@/components/ui/badge'
 import {
-  ContextMenu as RadixContextMenu,
+  ContextMenuRoot as RadixContextMenu,
   ContextMenuContent as RadixContextMenuContent,
   ContextMenuItem as RadixContextMenuItem,
   ContextMenuTrigger as RadixContextMenuTrigger,
@@ -717,7 +716,6 @@ export function Toolbar() {
 
     setExportPreflight(null)
     setImportPostflightSourceOrder(null)
-    setToolbarContextMenu(null)
     useModStore.getState().clearMissingMods()
     useModStore.getState().clearSkippedMods()
     useUIStore.getState().closeMissingMods()
@@ -2699,7 +2697,12 @@ export function Toolbar() {
       {
         label: '切换浅色/深色模式',
         shortcut: shortcuts.toggleTheme,
-        onClick: toggleLightDarkTheme,
+        onClick: () => {
+          const currentTheme = useSettingsStore.getState().settings.theme
+          void useSettingsStore.getState().save({
+            theme: currentTheme === 'light' ? 'dark' : 'light',
+          })
+        },
       },
     ],
   }
@@ -2980,12 +2983,18 @@ export function Toolbar() {
             }
           } else if (lower.endsWith('.lsv')) {
             const rawEntries = await profileApi.importOrderFromSave(filePath)
-            const orderEntries = rawEntries.map((r) => ({
-              uuid: r.uuid,
-              name: r.name || r.folder || r.uuid,
-              folder: r.folder,
-              version: r.version,
-            }))
+            const orderEntries = rawEntries
+              .map((r) => {
+                const uuid = (r.uuid ?? r.UUID ?? '').trim()
+                const folder = (r.folder ?? r.Folder ?? '').trim()
+                const name = (r.name ?? r.Name ?? folder ?? uuid).trim()
+                return {
+                  uuid,
+                  name: name || uuid,
+                  folder: folder || undefined,
+                }
+              })
+              .filter((entry) => Boolean(entry.uuid))
             useModStore.getState().applyLoadOrder({
               name: filePath.replace(/^.*[\\/]/, '').replace(/\.lsv$/i, ''),
               order: orderEntries,

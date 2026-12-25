@@ -37,8 +37,7 @@ export function DeleteModModal() {
     if (deleting || deleteConfirmMods.length === 0) return
     setDeleting(true)
     const deletedNames: string[] = []
-    const deletedMods: Array<{ uuid: string; name: string }> = []
-    const failedDeletes: Array<{ name: string; message: string }> = []
+    const failedTargets: typeof deleteConfirmMods = []
     const activeNames = activeMods
       .filter((mod) => deleteConfirmMods.some((target) => target.uuid === mod.uuid))
       .map((mod) => mod.name)
@@ -49,18 +48,14 @@ export function DeleteModModal() {
         try {
           await modApi.deleteModFile(target.filePath, settings.modsPath)
           removeMod(target.uuid)
-          deletedMods.push({ uuid: target.uuid, name: target.name })
           deletedNames.push(target.name)
-        } catch (e) {
-          failedDeletes.push({
-            name: target.name,
-            message: e instanceof Error ? e.message : String(e),
-          })
+        } catch {
+          failedTargets.push(target)
         }
       }
 
       let reloadError: string | undefined
-      if (deletedMods.length > 0 && settings.modsPath) {
+      if (deletedNames.length > 0 && settings.modsPath) {
         try {
           await loadMods(settings.modsPath, settings.gameDataPath)
         } catch (e) {
@@ -69,27 +64,31 @@ export function DeleteModModal() {
       }
 
       const { missingMods, allMods } = useModStore.getState()
+      const deletedActiveCount = activeNames.filter((name) => deletedNames.includes(name)).length
       const feedback = buildDeleteModFeedback({
-        deletedMods,
-        activeDeletedNames: activeNames.filter((name) => deletedNames.includes(name)),
-        failedDeletes,
-        missingModsAfterDelete: missingMods,
-        reloadError,
+        deletedNames,
+        failedNames: failedTargets.map((item) => item.name),
+        deletedActiveCount,
+        missingModsCount: missingMods.length,
       })
 
-      for (const item of feedback.alerts) {
-        addAlert(item.type, item.message, item.timeout)
+      addAlert(feedback.level, feedback.message, feedback.level === 'error' ? 9000 : 6000)
+      if (reloadError) {
+        addAlert('warning', `删除后刷新模组列表失败：${reloadError}`, 8000)
+      }
+      if (feedback.shouldWarnAboutOrderChange) {
+        addAlert('info', '已从当前激活顺序移除被删除的模组，请重新导出到游戏以同步 modsettings.lsx', 7000)
       }
 
       if (feedback.shouldOpenMissingMods) {
         openMissingMods()
       }
 
-      if (failedDeletes.length > 0) {
+      if (feedback.shouldKeepFailedItemsOpen && failedTargets.length > 0) {
         const retryableMods = filterRetryableDeleteMods({
-          requestedMods: deleteConfirmMods,
-          failedDeletes,
-          remainingModUuids: allMods.map((mod) => mod.uuid),
+          failedMods: failedTargets,
+          remainingMods: allMods,
+          modsPath: settings.modsPath,
         })
 
         if (retryableMods.length > 0) {

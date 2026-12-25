@@ -38,10 +38,17 @@ export function MissingModsModal() {
   const followUp = useMemo(
     () =>
       missingModsOpen
-        ? summarizeMissingModsFollowUp(groupedMissingMods, inactiveMods)
-        : { satisfiableCount: 0, unresolvedCount: 0, summary: '' },
+        ? summarizeMissingModsFollowUp({ missingMods: groupedMissingMods, inactiveMods })
+        : { autoResolvableCount: 0, manualResolutionCount: 0, hasAutoResolvableIssues: false },
     [missingModsOpen, groupedMissingMods, inactiveMods],
   )
+  const followUpSummary = useMemo(() => {
+    const parts = [
+      followUp.autoResolvableCount > 0 ? `${followUp.autoResolvableCount} 项在本地未激活列表中可直接启用` : '',
+      followUp.manualResolutionCount > 0 ? `${followUp.manualResolutionCount} 项需手动补装或移除` : '',
+    ].filter(Boolean)
+    return parts.join('，')
+  }, [followUp.autoResolvableCount, followUp.manualResolutionCount])
 
   async function copyMissing() {
     if (groupedMissingMods.length === 0) return
@@ -94,9 +101,9 @@ export function MissingModsModal() {
       footer={
         <div className="flex w-full flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap gap-2">
-            {followUp.satisfiableCount > 0 && (
+            {followUp.autoResolvableCount > 0 && (
               <Button size="sm" variant="primary" onClick={handleAutoActivate}>
-                <Sparkles className="size-3.5" /> 自动补齐本地可用依赖 ({followUp.satisfiableCount})
+                <Sparkles className="size-3.5" /> 自动补齐本地可用依赖 ({followUp.autoResolvableCount})
               </Button>
             )}
             <Button
@@ -123,11 +130,11 @@ export function MissingModsModal() {
       }
     >
       <div className="space-y-3">
-        <Alert variant={followUp.unresolvedCount > 0 ? 'warning' : 'info'}>
+        <Alert variant={followUp.manualResolutionCount > 0 ? 'warning' : 'info'}>
           <AlertTriangle className="size-4" />
           <AlertDescription>
             {groupedMissingMods.length > 0
-              ? `当前加载顺序共检测到 ${groupedMissingMods.length} 个缺失条目。${followUp.summary}`
+              ? `当前加载顺序共检测到 ${groupedMissingMods.length} 个缺失条目。${followUpSummary}`
               : '当前没有任何缺失模组或未满足的前置依赖。'}
           </AlertDescription>
         </Alert>

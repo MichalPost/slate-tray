@@ -49,9 +49,9 @@ const FILTER_TABS: { id: UpdateQuickFilter; label: string }[] = [
   { id: 'all', label: '全部模组' },
   { id: 'has-update', label: '发现新版本' },
   { id: 'compatibility-risk', label: '兼容风险' },
-  { id: 'unbound-source', label: '未绑定来源' },
+  { id: 'unbound', label: '未绑定来源' },
   { id: 'missing-version', label: '缺失版本号' },
-  { id: 'check-error', label: '查询失败' },
+  { id: 'check-failed', label: '查询失败' },
   { id: 'checked-ok', label: '已是最新' },
 ]
 
@@ -75,7 +75,7 @@ export function UpdatesView() {
     () =>
       allMods
         .filter((m) => m.modType !== 'Builtin' && m.modType !== 'Adventure')
-        .map((m) => applySourceOverride(m, settings.modSourceOverrides)),
+        .map(applySourceOverride(settings.modSourceOverrides)),
     [allMods, settings.modSourceOverrides],
   )
 
@@ -91,10 +91,8 @@ export function UpdatesView() {
 
   const visibleMods = useMemo(() => {
     const byState = filterModsByUpdateState(candidateMods, results, quickFilter)
-    return byState.filter((m) =>
-      matchesUpdateFilter(m, resultMap.get(m.uuid.trim().toLowerCase()), filter),
-    )
-  }, [candidateMods, results, quickFilter, filter, resultMap])
+    return byState.filter((m) => matchesUpdateFilter(m, filter))
+  }, [candidateMods, results, quickFilter, filter])
 
   const runUpdateCheck = useCallback(async () => {
     // 始终检查全部已绑定来源的模组，不受当前搜索词影响！
@@ -114,11 +112,11 @@ export function UpdatesView() {
       cachedUpdateResults = checked
       setResults(checked)
       const nextSummary = buildUpdateAuditSummary(candidateMods, checked)
-      setModUpdatesCount(nextSummary.updatesAvailable)
+      setModUpdatesCount(nextSummary.hasUpdate)
       addAlert(
-        nextSummary.updatesAvailable > 0 ? 'info' : 'success',
-        nextSummary.updatesAvailable > 0
-          ? `并发检查完成：发现 ${nextSummary.updatesAvailable} 个模组存在远端新版本`
+        nextSummary.hasUpdate > 0 ? 'info' : 'success',
+        nextSummary.hasUpdate > 0
+          ? `并发检查完成：发现 ${nextSummary.hasUpdate} 个模组存在远端新版本`
           : `并发检查完成：已检查 ${updatable.length} 个模组，当前均为最新状态`,
       )
     } catch (err) {
@@ -185,13 +183,13 @@ export function UpdatesView() {
     <div className="space-y-3.5 text-xs">
       {/* 顶部汇总指标芯片栏 */}
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
-        <KpiChip label="本地模组" count={summary.totalMods} />
-        <KpiChip label="已绑定来源" count={summary.boundMods} tone="info" />
-        <KpiChip label="发现新版本" count={summary.updatesAvailable} tone="primary" />
-        <KpiChip label="兼容风险" count={summary.compatibilityRiskMods} tone="warning" />
-        <KpiChip label="未绑定" count={summary.unboundMods} />
-        <KpiChip label="缺失版本" count={summary.missingVersionMods} />
-        <KpiChip label="请求失败" count={summary.errorMods} tone="error" />
+        <KpiChip label="本地模组" count={summary.total} />
+        <KpiChip label="已绑定来源" count={summary.bound} tone="info" />
+        <KpiChip label="发现新版本" count={summary.hasUpdate} tone="primary" />
+        <KpiChip label="兼容风险" count={summary.compatibilityRisk} tone="warning" />
+        <KpiChip label="未绑定" count={summary.unbound} />
+        <KpiChip label="缺失版本" count={summary.missingVersion} />
+        <KpiChip label="请求失败" count={summary.checkFailed} tone="error" />
       </div>
 
       {/* 操作与过滤工具栏 */}
@@ -233,7 +231,7 @@ export function UpdatesView() {
             ) : (
               <RefreshCw className="size-3.5" />
             )}
-            {checking ? '6路并发检查中...' : `立即检查更新 (${summary.boundMods})`}
+            {checking ? '6路并发检查中...' : `立即检查更新 (${summary.bound})`}
           </Button>
         </div>
       </div>
@@ -287,8 +285,8 @@ export function UpdatesView() {
                 const remoteHuman = res?.latestVersion
                   ? formatVersion64Human(res.latestVersion)
                   : '—'
-                const newer = hasNewerVersion(mod, res)
-                const risk = hasCompatibilityRisk(mod, res)
+                const newer = hasNewerVersion(res)
+                const risk = hasCompatibilityRisk(mod)
                 const isEditing = editingUuid === mod.uuid
 
                 return (

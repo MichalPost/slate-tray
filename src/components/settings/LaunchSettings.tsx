@@ -144,7 +144,7 @@ export function LaunchSettings() {
                 title={preset.description}
                 onClick={() =>
                   void save({
-                    gameLaunchParams: appendLaunchParam(settings.gameLaunchParams, preset.value),
+                    gameLaunchParams: appendLaunchParam(settings.gameLaunchParams, preset.name),
                   })
                 }
               >

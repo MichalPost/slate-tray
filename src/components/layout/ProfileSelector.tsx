@@ -30,18 +30,22 @@ import { useSettingsStore } from '../../stores/settingsStore'
 import { useModStore } from '../../stores/modStore'
 import { useUIStore } from '../../stores/uiStore'
 import { pickPreferredProfile, syncProfileModSettings } from '../../lib/modSettingsOrder'
-import {
-  canDeleteProfile,
-  canRenameProfile,
-  validateNewProfileName,
-} from '../../lib/profileManagement'
+import { validateProfileName } from '../../lib/profileManagement'
 import { emitAppEvent } from '../../lib/appEvents'
+
+function canRenameProfile(name: string) {
+  return name.trim().toLowerCase() !== 'public'
+}
+
+function canDeleteProfile(name: string, totalCount: number) {
+  return totalCount > 1 && name.trim().toLowerCase() !== 'public'
+}
 
 type ProfileDialogMode = 'create' | 'copy' | 'rename' | null
 
 export function ProfileSelector() {
   const { settings, currentProfile, currentProfilePath, setProfile } = useSettingsStore()
-  const { allMods, applyLoadOrder, isOrderDirty } = useModStore()
+  const { allMods, applyLoadOrder, hasUnsavedOrderChanges: isOrderDirty } = useModStore()
   const { addAlert, requestConfirm } = useUIStore()
 
   const [open, setOpen] = useState(false)
@@ -132,11 +136,11 @@ export function ProfileSelector() {
   async function handleDialogSubmit() {
     if (!dialogMode || !settings.profilesPath) return
     const existingNames = profiles.map(([n]) => n)
-    const validationError = validateNewProfileName(
-      nameDraft,
+    const { normalizedName: cleanName, error: validationError } = validateProfileName(nameDraft, {
+      mode: dialogMode,
       existingNames,
-      dialogMode === 'rename' ? currentProfile : undefined,
-    )
+      currentName: dialogMode === 'rename' ? currentProfile : undefined,
+    })
     if (validationError) {
       setNameError(validationError)
       return
@@ -144,7 +148,6 @@ export function ProfileSelector() {
 
     setBusy(true)
     try {
-      const cleanName = nameDraft.trim()
       const res =
         dialogMode === 'create'
           ? await profileApi.createProfile(settings.profilesPath, cleanName)

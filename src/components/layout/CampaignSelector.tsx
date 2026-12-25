@@ -10,7 +10,7 @@ import { useUIStore } from '../../stores/uiStore'
 import { settingsApi } from '../../api/tauri-api'
 
 export function CampaignSelector() {
-  const { adventureMods, selectedAdventureMod, setSelectedAdventureMod } = useModStore()
+  const { adventureMods, selectedAdventureModUuid, setSelectedAdventureMod } = useModStore()
   const { addAlert } = useUIStore()
   const [open, setOpen] = useState(false)
 
@@ -24,7 +24,7 @@ export function CampaignSelector() {
   }
 
   const current =
-    adventureMods.find((m) => m.uuid === selectedAdventureMod) ?? adventureMods[0] ?? null
+    adventureMods.find((m) => m.uuid === selectedAdventureModUuid) ?? adventureMods[0] ?? null
 
   return (
     <Popover open={open} onOpenChange={setOpen}>

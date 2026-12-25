@@ -29,7 +29,7 @@ export function shouldKeepLastDeploymentSessionAfterBackupRestore(
   }
 
   const restoredSignature = signatureForLoadOrder(restoredOrder).trim().toLowerCase()
-  const deployedSignature = session.loadOrderSignature.trim().toLowerCase()
+  const deployedSignature = (session.loadOrderSignature ?? '').trim().toLowerCase()
   if (!restoredSignature || !deployedSignature) {
     return false
   }

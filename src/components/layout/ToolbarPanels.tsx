@@ -306,6 +306,7 @@ export function RecoveryCenterModal({
   onOpenSettings,
   onRefreshBackups,
   onCreateBackup,
+  onExportToGame,
   onOpenBackups,
   onRollbackDeployment,
   onRestoreLastDeployedOrder,
