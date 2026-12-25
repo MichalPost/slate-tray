@@ -5,6 +5,7 @@ on:
     branches: [main, master]
   pull_request:
     branches: [main, master]
+  workflow_dispatch:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -24,7 +25,7 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Setup .NET 8 SDK (LSLib & SharpCompress Sidecar)
+      - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
@@ -48,10 +49,10 @@ jobs:
       - name: Typecheck & Build Vite Frontend Bundle
         run: bun run build
 
-      - name: Publish & Stage C# .NET 8 Sidecar (Multi-File C++/CLI Safe Mode)
+      - name: Build & Stage .NET 8 Sidecar
         run: bun run sidecar:build
 
-      - name: Smoke-Test Sidecar JSON-RPC IPC (LSLibNative + Ijwhost + SharpCompress)
+      - name: Smoke-Test Sidecar IPC
         run: bun run sidecar:smoke
 
       - name: Run Rust Backend Unit Tests

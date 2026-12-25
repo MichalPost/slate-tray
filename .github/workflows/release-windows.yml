@@ -28,7 +28,7 @@ jobs:
         with:
           bun-version: latest
 
-      - name: Setup .NET 8 SDK (C# LSLib + SharpCompress Sidecar)
+      - name: Setup .NET 8 SDK
         uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '8.0.x'
@@ -97,11 +97,11 @@ jobs:
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         with:
           tagName: ${{ github.ref_name }}
-          releaseName: 'BG3模组管理器 ${{ github.ref_name }}'
+          releaseName: 'slate-tray ${{ github.ref_name }}'
           releaseBody: |
-            ## BG3模组管理器 ${{ github.ref_name }} (Windows x64)
-            - **推荐下载**：`BG3模组管理器_*_x64-setup.exe`（NSIS 简体中文/英文向导安装包，内置 .NET 8 独立运行时、LSLib 与 SharpCompress 多格式解包引擎，无需额外安装运行库）
-            - **企业/静默部署**：`BG3模组管理器_*_x64_zh-CN.msi`（WiX 标准 Windows Installer 安装包）
+            ## slate-tray ${{ github.ref_name }} (Windows x64)
+            - **NSIS Installer (`.exe`)**: Self-contained desktop installer with embedded .NET 8 runtime.
+            - **WiX Installer (`.msi`)**: Standard Windows Installer package.
           releaseDraft: false
           prerelease: false
           args: ${{ steps.signing.outputs.tauri_args }}
@@ -110,7 +110,7 @@ jobs:
       - name: Upload Windows Installer Artifacts (.exe & .msi)
         uses: actions/upload-artifact@v4
         with:
-          name: BG3ModManager-Windows-x64-Installers
+          name: slate-tray-windows-x64
           if-no-files-found: error
           retention-days: 30
           path: |
