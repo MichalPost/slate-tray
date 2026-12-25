@@ -35,10 +35,28 @@ jobs:
         with:
           targets: x86_64-pc-windows-msvc
 
+      - name: Cache Bun Packages
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.bun/install/cache
+          key: ${{ runner.os }}-bun-${{ hashFiles('package.json', 'bunfig.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-bun-
+
+      - name: Cache NuGet & .NET 8 Runtime Packs
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('src-sidecar/BG3Sidecar.csproj') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
       - name: Cache Cargo Build Artifacts
         uses: Swatinem/rust-cache@v2
         with:
           workspaces: 'src-tauri -> target'
+          shared-key: ci-windows-x64
+          cache-on-failure: true
 
       - name: Install Frontend Dependencies
         run: bun install
