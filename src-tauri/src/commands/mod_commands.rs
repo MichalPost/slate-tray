@@ -9,7 +9,7 @@ use tokio::sync::Semaphore;
 use serde_json::{json, Value};
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{SystemTime, UNIX_EPOCH};
 use std::ffi::OsStr;
 use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, RefreshKind, System};
 use tauri::{AppHandle, Emitter, Manager};
@@ -679,7 +679,7 @@ fn inspect_import_archive_contents(zip_path: &str, mods_path: &str) -> Result<Im
         if entry.is_dir() {
             continue;
         }
-        let name = entry.name().to_string();
+        let name = entry.name().map_err(|e| e.to_string())?.into_owned();
         if name.to_ascii_lowercase().ends_with(".json") && entry.size() <= 2 * 1024 * 1024 {
             let mut text = String::new();
             if entry.read_to_string(&mut text).is_ok() {
@@ -1100,7 +1100,7 @@ where
         if entry.is_dir() {
             continue;
         }
-        let name = entry.name().to_string();
+        let name = entry.name().map_err(|e| e.to_string())?.into_owned();
         if name.to_lowercase().ends_with(".pak") {
             let file_name = Path::new(&name)
                 .file_name()

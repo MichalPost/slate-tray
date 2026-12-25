@@ -1057,7 +1057,10 @@ fn find_extender_dll_in_zip<R: Read + std::io::Seek>(
         if entry.is_dir() {
             continue;
         }
-        let name = entry.name().replace('\\', "/");
+        let Ok(raw_name) = entry.name() else {
+            continue;
+        };
+        let name = raw_name.replace('\\', "/");
         let file_name = name.rsplit('/').next().unwrap_or(&name);
         let lower = file_name.to_ascii_lowercase();
         if !lower.ends_with(".dll") {
