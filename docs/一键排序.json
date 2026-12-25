@@ -1,0 +1,2208 @@
+{
+  "Order": [
+    {
+      "UUID": "755a8a72-407f-4f0d-9a33-274ac0f0b53d",
+      "Name": "Mod Configuration Menu"
+    },
+    {
+      "UUID": "396c5966-09b0-40a1-af3f-93a5e9ce71c0",
+      "Name": "CommunityLibrary"
+    },
+    {
+      "UUID": "5d1bd6cb-6361-45ef-b20c-d997acfba822",
+      "Name": "AahzLib"
+    },
+    {
+      "UUID": "d9815910-51ab-4d92-ab5e-d46099f479c8",
+      "Name": "Honourable Saves"
+    },
+    {
+      "UUID": "db8e3e9e-e4f7-4bee-a808-70c2be8151ba",
+      "Name": "Vanilla Missing Icons"
+    },
+    {
+      "UUID": "e641c689-4da2-42d0-a286-aeb962618556",
+      "Name": "BG3AF"
+    },
+    {
+      "UUID": "df8b9877-5662-4411-9d08-9ee2ec4d8d9e",
+      "Name": "BG3SX"
+    },
+    {
+      "UUID": "a72cf004-581f-4efa-ae4f-687101b3ed54",
+      "Name": "Lewd Add-on Animations"
+    },
+    {
+      "UUID": "5bec95b6-add5-4311-860a-fb3250e09005",
+      "Name": "WickedAnims"
+    },
+    {
+      "UUID": "391ebb1f-c243-c5c6-6024-7ac8f9289780",
+      "Name": "Simple Sorting Bags"
+    },
+    {
+      "UUID": "07f36107-b430-45c1-8365-d8035a30f313",
+      "Name": "EllieGreenArt的骰子合集 EllieGreenArt's Dice Collection"
+    },
+    {
+      "UUID": "26922ba9-6018-5252-075d-7ff2ba6ed879",
+      "Name": "ImpUI (ImprovedUI)"
+    },
+    {
+      "UUID": "b8efd00b-375b-5f97-e28f-c33d3ef7311a",
+      "Name": "EnhancedWorldTooltips"
+    },
+    {
+      "UUID": "1186f940-7338-fe24-6649-aff698541b7f",
+      "Name": "Better Target Info"
+    },
+    {
+      "UUID": "4bf2fe07-c5b6-bdf9-fd1c-dff83851dcc8",
+      "Name": "Better Tooltips for Heavy Weapons RAW"
+    },
+    {
+      "UUID": "a2f25ffd-0c2f-4673-ad5d-bbe783e95564",
+      "Name": "CPCCE"
+    },
+    {
+      "UUID": "1e649013-e371-953e-3839-07f02fe1cffa",
+      "Name": "Dynamic Sidebar"
+    },
+    {
+      "UUID": "3c49168c-cd84-1d30-689d-1abb9b060fb7",
+      "Name": "Better Hotbar 2 16 9 6x33 75"
+    },
+    {
+      "UUID": "f43d53cb-aef6-6476-15dc-d71d25c2f1cc",
+      "Name": "BCPP 16x9 4 5x10"
+    },
+    {
+      "UUID": "78f36b61-5c72-0eb4-0b7b-45f0adfd5999",
+      "Name": "AdvancedCharacterSheet"
+    },
+    {
+      "UUID": "6b585be8-ed73-7347-2c58-73146e22b7d4",
+      "Name": "Better Inventory UI"
+    },
+    {
+      "UUID": "8c7d3408-a746-5022-348b-1635e14af044",
+      "Name": "AddonBetterInventoryUI"
+    },
+    {
+      "UUID": "0e6b886d-c51f-75fb-f9bd-cf9c0c363c5b",
+      "Name": "Damage Preview"
+    },
+    {
+      "UUID": "f9dd909a-3607-f8e1-da13-b795884f68b5",
+      "Name": "Better Context Menu"
+    },
+    {
+      "UUID": "d9582df8-6eef-a756-117f-965e22007ff6",
+      "Name": "Better Topbar"
+    },
+    {
+      "UUID": "2f8f216d-dd2a-7731-cf1e-9d6bae9eb04a",
+      "Name": "Better Various Widgets"
+    },
+    {
+      "UUID": "02ffe10e-ac53-8877-a3d5-3098fdbb8f5b",
+      "Name": "Better Map"
+    },
+    {
+      "UUID": "92613a09-b6f4-20cc-32fa-d2449777b5ea",
+      "Name": "Clear Map No Grid Only"
+    },
+    {
+      "UUID": "63dc902e-90eb-7bb8-1e88-831caad5144a",
+      "Name": "Better Combat Log 2"
+    },
+    {
+      "UUID": "cb42bc3a-f1d2-7d9d-16a2-2800154f099a",
+      "Name": "Better Containers"
+    },
+    {
+      "UUID": "64e3f7e5-8157-e330-bf89-c97c52fd8894",
+      "Name": "Trade With Anyone"
+    },
+    {
+      "UUID": "1d9e3933-c7fb-4ad2-af44-c8a3e3bf021f",
+      "Name": "Reaction Points on Hotbar"
+    },
+    {
+      "UUID": "b129fbc3-cd0c-4640-a49b-09b85b4403b3",
+      "Name": "显示状态免疫"
+    },
+    {
+      "UUID": "f97b43be-7398-4ea5-8fe2-be7eb3d4b5ca",
+      "Name": "VolitionCabinet"
+    },
+    {
+      "UUID": "16b5fbb6-72fe-4a08-814a-87a9fc0b14bc",
+      "Name": "Configurable Party Limit"
+    },
+    {
+      "UUID": "310ba0c7-374e-4e56-8c42-b7c7ad3a38b0",
+      "Name": "Fix Stragglers"
+    },
+    {
+      "UUID": "5b5ad5b6-ce37-4a63-8dea-a1fee4cee156",
+      "Name": "EasyCheat"
+    },
+    {
+      "UUID": "a2c4b0fc-e745-41df-81b7-fa53950d86a0",
+      "Name": "Expansion"
+    },
+    {
+      "UUID": "876e6daf-f854-4c92-9a7a-4aea9e42053e",
+      "Name": "MCM-金币调整-GoldAdjuster"
+    },
+    {
+      "UUID": "163a16e7-7e92-475d-a979-24de44fdd9d1",
+      "Name": "Initiative Variants - MCM - A"
+    },
+    {
+      "UUID": "d39e1361-f507-4b50-8b87-2d3922570c6e",
+      "Name": "EnemyStats"
+    },
+    {
+      "UUID": "1e160a4f-3a1d-42d5-89ef-e8db708e518e",
+      "Name": "EnemySpells"
+    },
+    {
+      "UUID": "fb547613-a6e0-4bff-bbe4-bff091e00ee1",
+      "Name": "Regeneration"
+    },
+    {
+      "UUID": "b3ba01c6-b385-416f-9bbe-7ad7f6a256f0",
+      "Name": "Configurable movement speed"
+    },
+    {
+      "UUID": "c72d9f6a-a6e4-48b1-98c0-0ecdc7c31cf7",
+      "Name": "Mark Book As Read"
+    },
+    {
+      "UUID": "b1f292a4-f484-4631-8c58-532b53fd1c11",
+      "Name": "Armory"
+    },
+    {
+      "UUID": "b485d242-f267-2d22-3108-631ba0549512",
+      "Name": "AI Allies"
+    },
+    {
+      "UUID": "78945897-36fd-4e70-85ce-e246bca16b28",
+      "Name": "CC_Preset_mod"
+    },
+    {
+      "UUID": "0dd5b581-c210-4956-ab96-7682fb519de5",
+      "Name": "VFX_Library_VladsGrimoire"
+    },
+    {
+      "UUID": "dd19db12-96c0-4bca-9ef6-e8d733801d23",
+      "Name": "VFX_Library_SHV"
+    },
+    {
+      "UUID": "f51ce3e4-fe0d-42e8-a4f1-b7234c9b7e9c",
+      "Name": "VFX_Vault_SHV"
+    },
+    {
+      "UUID": "fd03819b-cec2-c351-1680-81f1f1e52c76",
+      "Name": "VFX_Library_VladsCodex"
+    },
+    {
+      "UUID": "2da3bc36-b4b2-4652-a611-3fe16527417e",
+      "Name": "UtutsCoreLibrary"
+    },
+    {
+      "UUID": "e3df13c4-2180-46e6-af53-77c64354f30f",
+      "Name": "Icon_Library_SHV"
+    },
+    {
+      "UUID": "f26ba921-5f61-45ec-9235-4ae836a42f88",
+      "Name": "Custom Subclass Icons"
+    },
+    {
+      "UUID": "915fbc23-6453-4ee9-98ed-a4ff1ffc6d4a",
+      "Name": "Customized Subclass Icons"
+    },
+    {
+      "UUID": "4511f6b4-7422-efd2-8db1-31f6352c8a9a",
+      "Name": "Features from DnD 5E Spelljammer"
+    },
+    {
+      "UUID": "fa49db03-caa7-49c8-7c76-e6c38b60267a",
+      "Name": "AdvancedTTSpells"
+    },
+    {
+      "UUID": "a27fdbe3-4d1a-641d-d05f-1ba4ee529da8",
+      "Name": "SpellsOfExandria"
+    },
+    {
+      "UUID": "fb5f528d-4d48-4bf2-a668-2274d3cfba96",
+      "Name": "5eSpells"
+    },
+    {
+      "UUID": "cb92db0c-634d-438c-8580-f45555555555",
+      "Name": "2e Spells"
+    },
+    {
+      "UUID": "d7d81317-2aef-49ca-b24a-9ce43cc8e8a8",
+      "Name": "Xara's Library"
+    },
+    {
+      "UUID": "815338cf-57a3-42d9-89f2-4d12ab077271",
+      "Name": "Xara's Spellbook"
+    },
+    {
+      "UUID": "84958e84-fd62-474f-bd1f-cbabc132c4b3",
+      "Name": "Homebrew Spells"
+    },
+    {
+      "UUID": "c11543b5-10b6-3be8-7322-d8fc739b32d4",
+      "Name": "VBT_Toolkit"
+    },
+    {
+      "UUID": "02b17e3e-869e-4df4-8416-0e7296017764",
+      "Name": "VBT_Resource"
+    },
+    {
+      "UUID": "e39ea58f-6663-456d-b5a9-7d5b93acc1fa",
+      "Name": "VBT_Spells"
+    },
+    {
+      "UUID": "34d1c1d5-5146-4a30-8bab-e350dbd152dd",
+      "Name": "VBT_Spells5e"
+    },
+    {
+      "UUID": "9deeb371-f01e-41b4-b20e-c5eee0751b12",
+      "Name": "Valkrana's Spellbook"
+    },
+    {
+      "UUID": "84ccf67f-ba0d-4413-bb30-a14051f5fd02",
+      "Name": "Valkrana's Spellbook Limited Lists"
+    },
+    {
+      "UUID": "248dfe45-70cb-474f-825c-c58a72cff970",
+      "Name": "UACunningStrike"
+    },
+    {
+      "UUID": "54e18c93-4ff3-49fb-a9d6-242d85db7b0d",
+      "Name": "BackstabbingFramework"
+    },
+    {
+      "UUID": "239127c3-1efe-493d-85d3-8518c8d8819b",
+      "Name": "Dr. Kekyll's Grappling Framework"
+    },
+    {
+      "UUID": "505c630c-79fa-49b6-9f21-29a5f2322c2d",
+      "Name": "TutorialChestSummoning"
+    },
+    {
+      "UUID": "65244f13-7e0d-8e1f-22bd-569e2d03d79a",
+      "Name": "Tutorial Exit"
+    },
+    {
+      "UUID": "4f418af6-82e1-491d-8fbf-9e61357a2c21",
+      "Name": "Oath_Spells"
+    },
+    {
+      "UUID": "8d33646a-da74-c758-bc38-197d6cb4c727",
+      "Name": "SemiNec"
+    },
+    {
+      "UUID": "7b8366bd-abc1-4f9f-ba9d-585549b4a750",
+      "Name": "AppearanceEditEnhanced"
+    },
+    {
+      "UUID": "60de8215-7e9f-4cb6-9763-05aa6aecf257",
+      "Name": "AppearanceEditOrigins"
+    },
+    {
+      "UUID": "80350cda-1216-4dba-b8b6-b09c674f3e01",
+      "Name": "Spells Enhanced - Sleep - F1"
+    },
+    {
+      "UUID": "f156d3b1-bfa6-bc7e-aae7-4fe024cdc46c",
+      "Name": "Speak With Dead Unlimited"
+    },
+    {
+      "UUID": "3b49f139-7dcc-d9f3-b2dd-143e47ad2abd",
+      "Name": "Feat: Dexterous Weapon Master"
+    },
+    {
+      "UUID": "a67a0144-9c4b-439d-a6ce-32e91af752a2",
+      "Name": "gyx_Feat"
+    },
+    {
+      "UUID": "5850e256-ae8e-439b-9855-35c7f61bd09f",
+      "Name": "IdleHands"
+    },
+    {
+      "UUID": "4b4c82a6-0305-444f-abd3-c81259e6c046",
+      "Name": "paranoidreaction"
+    },
+    {
+      "UUID": "b8ef47d1-6900-47b8-b3f7-e8cde7402086",
+      "Name": "Merciful One - Necrotic Feat"
+    },
+    {
+      "UUID": "c0fcf039-c650-4194-8e28-874835214560",
+      "Name": "CantripMaster"
+    },
+    {
+      "UUID": "10648c86-4837-498e-9a82-bc77f16e518c",
+      "Name": "Arcanist Feat"
+    },
+    {
+      "UUID": "24a2edf2-1618-4102-b902-3349cb779e88",
+      "Name": "MonkAvatar"
+    },
+    {
+      "UUID": "dae8aaaa-0c92-4e98-9646-13bd4f3f4476",
+      "Name": "Undeath Feat"
+    },
+    {
+      "UUID": "00a612fe-4676-4535-a6e3-79cacee74e44",
+      "Name": "Lich Feats"
+    },
+    {
+      "UUID": "ccf7b706-4b60-484a-8299-878e9282c7df",
+      "Name": "专长扩展-熊森森"
+    },
+    {
+      "UUID": "cb93b4fd-e126-4c56-a19d-52f8ad6ab816",
+      "Name": "拓展专长 FeatsExpand"
+    },
+    {
+      "UUID": "0c81259f-94bf-4a64-84cb-ff413a309777",
+      "Name": "Strixhaven_Feats"
+    },
+    {
+      "UUID": "0c036a05-f3e4-4422-87bd-eadadf96c161",
+      "Name": "featsextra"
+    },
+    {
+      "UUID": "cc1b49a1-1428-4ef6-8113-1eb6cdfb0b24",
+      "Name": "Feats Expanded Compatible"
+    },
+    {
+      "UUID": "e621e700-037d-4844-8639-284e03e67616",
+      "Name": "Snafu's Feats Collection"
+    },
+    {
+      "UUID": "a66e831d-02d4-4249-ba29-16841dbf7963",
+      "Name": "EquipmentFeats"
+    },
+    {
+      "UUID": "788ef8b5-7ac4-4290-8e19-df7f13825950",
+      "Name": "Highmost Scripts"
+    },
+    {
+      "UUID": "7b11ba6c-2e11-4de5-9384-2d3c205f7963",
+      "Name": "Highmost Feats"
+    },
+    {
+      "UUID": "76ba6dcb-1c1c-406f-aa3d-396796ca1510",
+      "Name": "Highmost Spell Foci - None"
+    },
+    {
+      "UUID": "4ad466c1-07a3-4528-8be5-c85818a74ef9",
+      "Name": "Original Version Feats Enhanced"
+    },
+    {
+      "UUID": "3e087698-545b-4dce-abaa-a42c7aa3201c",
+      "Name": "AscendantElement"
+    },
+    {
+      "UUID": "91904cf1-28f4-4544-bbfc-6a7809930d8a",
+      "Name": "Dual Wielding Tweaks (-3 Attack Rolls)"
+    },
+    {
+      "UUID": "80aa4944-1466-45d1-9673-4d6a1d9d820d",
+      "Name": "Dual Wielding Tweaks (Bonus Stats)"
+    },
+    {
+      "UUID": "634bf6b7-ce3d-42e9-8569-c139e304c9e2",
+      "Name": "Nasus's Learning_Feat"
+    },
+    {
+      "UUID": "7d388aee-a224-4934-8107-5a145e8a6311",
+      "Name": "LeggyEquip_SHV"
+    },
+    {
+      "UUID": "9ec724ce-37f3-47ad-815c-5c709315326c",
+      "Name": "Usefull Music"
+    },
+    {
+      "UUID": "a0fc73a0-26ae-4e73-962c-ab850cb9625e",
+      "Name": "JWL Discordant Instruments for Patch 7"
+    },
+    {
+      "UUID": "22b848d1-5fff-4f76-a4f8-8461721e6112",
+      "Name": "EldertideArmament"
+    },
+    {
+      "UUID": "057cb283-8dfa-4f3f-b8d1-a2f854c18dff",
+      "Name": "CloaksOfFaerun"
+    },
+    {
+      "UUID": "ac3699bb-be51-42dc-b6ce-1fcb966178a3",
+      "Name": "Equippable Books"
+    },
+    {
+      "UUID": "89a2a40b-220b-43b3-a10f-d25988a3efe0",
+      "Name": "Wei's Expansion Equipment"
+    },
+    {
+      "UUID": "d23881c2-f6b5-4e64-a2fe-f55c9538ab1e",
+      "Name": "RaritiesOfTheRealms"
+    },
+    {
+      "UUID": "af330e86-7335-b20c-ce70-6df8539d4597",
+      "Name": "Fade's Equipment Distribution AIO"
+    },
+    {
+      "UUID": "ea80cbef-592c-48c9-a970-1185150c27a0",
+      "Name": "xFED_AIOCHSXD"
+    },
+    {
+      "UUID": "8166657e-9f1b-94ec-2bae-8ee968946bc8",
+      "Name": "Switch Axe - Transforming Weapon"
+    },
+    {
+      "UUID": "93745acf-7326-4abd-b607-c3be322259ee",
+      "Name": "OBSC_Lunar_Halo"
+    },
+    {
+      "UUID": "061529e0-ddab-402e-a3ed-53caf7701290",
+      "Name": "LegendaryItems"
+    },
+    {
+      "UUID": "f47e51f3-da46-4f75-8f68-6ffb47d8576b",
+      "Name": "MuddsClassRings"
+    },
+    {
+      "UUID": "776c651b-ba84-5806-a4ef-7eca421d47a3",
+      "Name": "Excalibur(Chinese)"
+    },
+    {
+      "UUID": "7b87db78-aacd-2847-ceca-511b97c0bddd",
+      "Name": "STB_Taulmaril_bow"
+    },
+    {
+      "UUID": "6e25e38b-6e50-3337-2648-8bb5fe06e64c",
+      "Name": "YuMianZhuLeiZhiQuan"
+    },
+    {
+      "UUID": "e3c4c5d6-0744-dd46-4e5d-b8170d924ece",
+      "Name": "12Amulet"
+    },
+    {
+      "UUID": "60b8e837-d549-4854-844d-d542b8394ded",
+      "Name": "如意金箍棒"
+    },
+    {
+      "UUID": "1fda9795-96e4-4986-82ce-d324d2728421",
+      "Name": "三尖两刃枪"
+    },
+    {
+      "UUID": "8ba56a49-bd44-829d-cd32-9a4e1ffd4a69",
+      "Name": "Phoenix Summon"
+    },
+    {
+      "UUID": "08511111-87c1-b86c-7879-b79ea94f86cc",
+      "Name": "Granny Elixirs"
+    },
+    {
+      "UUID": "8c6e9d41-9e34-4bcf-8fd5-6e5ccfddcaa8",
+      "Name": "HW_NPC_Dyes"
+    },
+    {
+      "UUID": "a669cf0b-926c-4d50-988d-59bc089a0df2",
+      "Name": "FaerunColors"
+    },
+    {
+      "UUID": "09e397fc-836e-8f1e-f175-08706b259c5f",
+      "Name": "FaerunColors - Tutorial Chest Only"
+    },
+    {
+      "UUID": "82c1f53b-5ed3-4e2e-95f5-f84ca6ff0c81",
+      "Name": "TransmogEnhanced"
+    },
+    {
+      "UUID": "0c090ccf-c9bb-422e-bbfd-6242174992a2",
+      "Name": "AutolootAura"
+    },
+    {
+      "UUID": "95ec5450-8483-4cb3-9cca-2c9190b99fbc",
+      "Name": "AutolootDisableCampSafety"
+    },
+    {
+      "UUID": "4cedf544-b57c-4140-b37b-cab91d870c7f",
+      "Name": "(OPTIONAL)LODRebornRace_MSweetheartRing"
+    },
+    {
+      "UUID": "e47358d6-3f0a-4182-a908-3a8870fb1d18",
+      "Name": "HighHeelFeet"
+    },
+    {
+      "UUID": "07ea67e5-344b-4de6-91d3-449cce27a685",
+      "Name": "LoviatarClaws"
+    },
+    {
+      "UUID": "f6594f6b-bcf8-4a1e-9d96-08cceb45ad2a",
+      "Name": "LoviatarClawsHeels"
+    },
+    {
+      "UUID": "44d79af8-a1b4-4de9-8cb0-76b8bf7bbf88",
+      "Name": "UmberleeNets"
+    },
+    {
+      "UUID": "8d728345-dd5b-49f7-aaf8-f4a08733b243",
+      "Name": "ModularCiri"
+    },
+    {
+      "UUID": "39fb6c5b-bf38-4cf0-a764-2c9839a41ab4",
+      "Name": "SGal2B"
+    },
+    {
+      "UUID": "c0cecec8-1022-4803-87af-a7cee68b4b55",
+      "Name": "SW_Dress"
+    },
+    {
+      "UUID": "e740b849-b8fd-4435-b1de-bbdefda902d6",
+      "Name": "Papos"
+    },
+    {
+      "UUID": "d6e125db-8a6f-4f94-ba9c-8455b64a7b58",
+      "Name": "AlphaGeta"
+    },
+    {
+      "UUID": "abcc8020-cc16-40cb-9bbc-dd5437ae1f61",
+      "Name": "FavoredSoul Accessoires Collection"
+    },
+    {
+      "UUID": "5b13c31e-d731-45e4-9968-4d26c993d8bf",
+      "Name": "Ophelia's High Heels Haute Couture"
+    },
+    {
+      "UUID": "6aa4cf66-8edc-44ea-85b5-9ef6d74143a6",
+      "Name": "Ophelia's Darkness Secret Collection"
+    },
+    {
+      "UUID": "d8976fcb-6671-41db-a786-69a8eb60f279",
+      "Name": "Verbena's nymph clothes"
+    },
+    {
+      "UUID": "d76fdb20-ffad-41d6-8ff0-955de38faccb",
+      "Name": "REN 制作的仙女礼服"
+    },
+    {
+      "UUID": "34e0182d-dd41-422c-b262-ad321e5de212",
+      "Name": "✧ Silver Dancer Set ✧"
+    },
+    {
+      "UUID": "4facf5f8-7c6a-456f-aba6-43e938b9d162",
+      "Name": "Virgin Killer Dress"
+    },
+    {
+      "UUID": "1c5c8a71-0481-4b95-95dd-964b30786b87",
+      "Name": "Sado"
+    },
+    {
+      "UUID": "98ce31bc-4846-db86-be94-2b81e3fb774d",
+      "Name": "PK Black Swan Dress"
+    },
+    {
+      "UUID": "70de75bb-e0d6-4983-a4bd-963225caf743",
+      "Name": "Seluna Gown"
+    },
+    {
+      "UUID": "303a1752-bc1c-443a-9a76-adfbfeb9427c",
+      "Name": "Atlantis Dress"
+    },
+    {
+      "UUID": "f0618b35-d9d3-4630-843e-061a4348d5a3",
+      "Name": "Aphrodite No Stockings"
+    },
+    {
+      "UUID": "7af47e3b-1b8a-463c-b59f-934f0defd636",
+      "Name": "AphroditePhysicsFIXNoStockings"
+    },
+    {
+      "UUID": "9f83056c-7af4-40e5-aa46-be132cf1f5d6",
+      "Name": "Dead or alive - Kasumi and Ayane's wardrobe"
+    },
+    {
+      "UUID": "03cb7ac3-43a6-3876-5e02-6fa9e1a71ca7",
+      "Name": "Tifa Bunny Bustier"
+    },
+    {
+      "UUID": "9fb5942c-e987-4702-986f-71f2720ef2da",
+      "Name": "Seventh Heaven Set"
+    },
+    {
+      "UUID": "f3748861-4dcb-c465-c8c6-2da62426c986",
+      "Name": "KLASP"
+    },
+    {
+      "UUID": "a6dab079-846f-421d-a554-c98582159697",
+      "Name": "Deepsea Covenant"
+    },
+    {
+      "UUID": "03385f7b-5de8-9447-762f-68f8c82bd032",
+      "Name": "Orchid Fall Dress"
+    },
+    {
+      "UUID": "3967fc85-827c-3204-36e2-eb6e92b6fb31",
+      "Name": "Agrippina Armour"
+    },
+    {
+      "UUID": "fda940ba-6d7a-06fd-9103-5e2a94cb9630",
+      "Name": "Clavicula Nox"
+    },
+    {
+      "UUID": "55b0fc60-6235-4580-8df1-63fd6f7f67da",
+      "Name": "亢金星君"
+    },
+    {
+      "UUID": "dd2408ad-37ac-49a8-bd9c-0217d3b0c705",
+      "Name": "铁扇公主"
+    },
+    {
+      "UUID": "873d1b73-6adf-4f0c-9e8f-51a78fc3d9c5",
+      "Name": "SindaeTexturePak"
+    },
+    {
+      "UUID": "ca89f282-cb8e-4f6a-9ca1-67bfedba3a2d",
+      "Name": "BodyChange"
+    },
+    {
+      "UUID": "28c82588-4ad0-4907-afac-6567817c6b13",
+      "Name": "BCBUniqueTav"
+    },
+    {
+      "UUID": "a8f78fef-27bb-4ec3-8d03-a380ad66e68a",
+      "Name": "MuchImprovedChampion"
+    },
+    {
+      "UUID": "40ff6e79-9b47-42a6-8a73-07174ecbe123",
+      "Name": "Wild Shape Unarmed Enhancement"
+    },
+    {
+      "UUID": "31d79474-7017-448d-b567-568e55309727",
+      "Name": "MoreKiPoints"
+    },
+    {
+      "UUID": "952edc3e-3ea8-4660-a5ed-8f407ef5a4f6",
+      "Name": "Wacky Wild Magic"
+    },
+    {
+      "UUID": "3b8967db-864f-8995-3a2d-23ea140a18a3",
+      "Name": "5e Barbarian Subclasses Combined"
+    },
+    {
+      "UUID": "c3defb0c-7882-4040-938c-813ad6878bfb",
+      "Name": "Path of the Giant"
+    },
+    {
+      "UUID": "4ef85eef-dea6-4e78-957b-ad08b8ffa051",
+      "Name": "Path of the Giant Addon"
+    },
+    {
+      "UUID": "39885658-81f7-4207-bc90-340b40b5c857",
+      "Name": "FundamentalChaos"
+    },
+    {
+      "UUID": "635e0ebb-ab35-4622-8844-42b2b1a06acc",
+      "Name": "BloodStormPath"
+    },
+    {
+      "UUID": "933cc682-b732-48bc-9ec0-30c36b5c2f62",
+      "Name": "College of Eloquence"
+    },
+    {
+      "UUID": "beb361b4-cb75-4e75-8e54-c38fafeccc32",
+      "Name": "College of Spirits"
+    },
+    {
+      "UUID": "1be07b69-db2d-4df4-9f3f-1b00fd07e2cb",
+      "Name": "DZ_BCoP"
+    },
+    {
+      "UUID": "a6474f89-8efc-443d-cc95-9cdf142f931e",
+      "Name": "5e Cleric Subclasses Combined"
+    },
+    {
+      "UUID": "4678f73b-48da-4ef6-b965-c08a285baca8",
+      "Name": "FrostbladeDancer"
+    },
+    {
+      "UUID": "fa00f249-ec4e-c552-9567-1ce7bcdd4255",
+      "Name": "Order Domain Cleric Subclass"
+    },
+    {
+      "UUID": "1785df07-f23a-4031-9292-f45555555555",
+      "Name": "ClericSwordDancer"
+    },
+    {
+      "UUID": "a24b52b7-067e-4195-b9cf-a7dbf0ce9b0f",
+      "Name": "Solidarity Domain"
+    },
+    {
+      "UUID": "4d8c806e-b91d-4c0b-9c2e-76a01d132071",
+      "Name": "EldritchDomainClerics"
+    },
+    {
+      "UUID": "25aac371-f006-4f4a-ab66-bc97fc39384a",
+      "Name": "Darkness Domain Cleric"
+    },
+    {
+      "UUID": "36134629-de40-94cf-8e14-beb17341147b",
+      "Name": "Book of Druids - 5e Druid Subclasses"
+    },
+    {
+      "UUID": "e1604a89-623d-4802-99f3-86e34bb30302",
+      "Name": "Circle of the Blighted"
+    },
+    {
+      "UUID": "3876189d-cb2a-4867-88a6-f169371f8783",
+      "Name": "Circle of Stormchasers"
+    },
+    {
+      "UUID": "88e1d176-4259-f98f-6b9a-486caaaf2c70",
+      "Name": "5e Fighter Subclasses Combined"
+    },
+    {
+      "UUID": "26a5488d-6aaa-900c-2933-43330bd1ba3a",
+      "Name": "Purple Dragon Knight 2024"
+    },
+    {
+      "UUID": "226a5ea3-8c4e-4e2d-8ad2-e532d39de8e4",
+      "Name": "SoulBringer"
+    },
+    {
+      "UUID": "67cbd005-166c-4f76-b822-a19a4a41e615",
+      "Name": "newsamurai"
+    },
+    {
+      "UUID": "67cbd005-166c-4f76-b822-a19a4a41e610",
+      "Name": "newshogun"
+    },
+    {
+      "UUID": "55f19700-4dae-4bd4-88d3-5b2ff7492e79",
+      "Name": "WK_WeaverKnight"
+    },
+    {
+      "UUID": "774beb65-5c05-4642-8eb3-1eb234ce5389",
+      "Name": "FrostfireWalker"
+    },
+    {
+      "UUID": "0c50deb2-303c-4e00-9bc7-a60a347d6593",
+      "Name": "ObjectCharacterSupport"
+    },
+    {
+      "UUID": "ecc0c754-0911-462e-8983-dcffe56c4d8d",
+      "Name": "DEchoKnight"
+    },
+    {
+      "UUID": "1f9ea699-6bd7-9cbc-30f2-522a94c78baf",
+      "Name": "5e Monk Subclasses Combined"
+    },
+    {
+      "UUID": "28535b50-2a00-471f-99e6-3be84f409691",
+      "Name": "TianWu"
+    },
+    {
+      "UUID": "b4ff257e-7522-4fcd-b919-7dec4250dc36",
+      "Name": "Kensei"
+    },
+    {
+      "UUID": "c5343ccb-d1d8-4970-8a1d-c44203a6a55a",
+      "Name": "Monk Subclass - Way of Mercy"
+    },
+    {
+      "UUID": "255f0218-e133-49de-8bef-3a1bf300fde1",
+      "Name": "WayOfTheHurricane"
+    },
+    {
+      "UUID": "4b3d49bb-e0f5-42fd-9d07-73bbad277eec",
+      "Name": "WayOfTheFlowingRiver"
+    },
+    {
+      "UUID": "9249c487-03c7-4b0b-a477-8e8af8f145a0",
+      "Name": "WayOfTheBoulder"
+    },
+    {
+      "UUID": "5490de78-466b-460e-a7a4-b5820717810c",
+      "Name": "AscendantDragon"
+    },
+    {
+      "UUID": "70a52692-b23b-48fa-a787-c71aab094da3",
+      "Name": "Reptile"
+    },
+    {
+      "UUID": "88fd566a-789e-401c-9dde-027c0cd1f8dc",
+      "Name": "Sohei"
+    },
+    {
+      "UUID": "d0766f1b-3e74-4442-ba79-8ed733e22976",
+      "Name": "Way of Springtime"
+    },
+    {
+      "UUID": "5d06ac27-cfcf-46df-ab51-660d6bfbbb57",
+      "Name": "Monk Subclass - Way of No Mercy"
+    },
+    {
+      "UUID": "97a02775-d580-41b8-8864-590550383a8e",
+      "Name": "Oath Of the Crown"
+    },
+    {
+      "UUID": "689f22b4-38e9-40a7-aa81-3d3e7ed8d38c",
+      "Name": "Oath of Glory_Lv20 Expansion"
+    },
+    {
+      "UUID": "e0e1ffe2-6e39-489b-9b70-b30e9025c5c7",
+      "Name": "Oath of the Watchers_Lv20_Expansion"
+    },
+    {
+      "UUID": "c6332658-f1df-4e02-be8b-5426ec572ab9",
+      "Name": "Oath Of the Raven Queen"
+    },
+    {
+      "UUID": "2e9e87ed-0fb8-7f5b-7759-2a2a05a652c1",
+      "Name": "Oath of the Phoenix"
+    },
+    {
+      "UUID": "42e4541b-7197-4615-a757-4d2510d255d6",
+      "Name": "至信之誓"
+    },
+    {
+      "UUID": "2b6ab4dd-0dcd-b757-2a23-eabb2469f494",
+      "Name": "Oath of the Frozen Wilds - Paladin Subclass"
+    },
+    {
+      "UUID": "221f258f-9ab7-f75f-1fcb-10b5cac77c68",
+      "Name": "Oath of the Moon"
+    },
+    {
+      "UUID": "bc1f237a-971c-e4eb-c299-fde0f54fef8f",
+      "Name": "Oath Of Divine Tempest - Paladin Subclass"
+    },
+    {
+      "UUID": "36733427-1c16-c58c-9cce-7852dea64fd3",
+      "Name": "Oath of Beauty - A Paladin Subclass"
+    },
+    {
+      "UUID": "7066e995-e7fc-3932-10db-9d2c9c7de8c8",
+      "Name": "Oath of Conquest"
+    },
+    {
+      "UUID": "3933b821-ccb1-48d6-b2ac-f5a4d7d5a375",
+      "Name": "Oath of Redemption"
+    },
+    {
+      "UUID": "55436d3d-6b2d-41ef-780b-4319ed31a9a7",
+      "Name": "Oath of Pestilence"
+    },
+    {
+      "UUID": "a18a9e91-e25a-4954-82d4-2bfe570fa0c6",
+      "Name": "Oath of the Bleak Walkers"
+    },
+    {
+      "UUID": "9482a480-3f74-3683-682b-12ae5a252c1a",
+      "Name": "圣武士·天道之誓 V1.1.0"
+    },
+    {
+      "UUID": "49b32147-5aed-c262-1fa6-ec51939978c0",
+      "Name": "5e Ranger Subclasses Combined"
+    },
+    {
+      "UUID": "1bbceaad-447c-4b10-a8c6-f3367eee88ab",
+      "Name": "BB26RangerSubclasses"
+    },
+    {
+      "UUID": "82459866-bbde-46ad-b1b8-25eec172fc48",
+      "Name": "TR_TrappingRanger"
+    },
+    {
+      "UUID": "a0bedb42-5292-4b9a-98d4-39267eab7be7",
+      "Name": "Stargazer Ranger"
+    },
+    {
+      "UUID": "7b41a2c9-eb72-4b2d-ad06-0ad95bcf2b4c",
+      "Name": "Toxicologist"
+    },
+    {
+      "UUID": "3e80ab42-4621-4bd6-a616-4e8d7d8543bc",
+      "Name": "BaneHunter"
+    },
+    {
+      "UUID": "f3a27808-b86e-49c7-910f-ea493bf819a2",
+      "Name": "Umbral Archer"
+    },
+    {
+      "UUID": "228ac74e-8a1f-41d9-a0dc-e5d044678930",
+      "Name": "Umbral Archer - Level 20"
+    },
+    {
+      "UUID": "237f5681-5e16-9072-a246-de30f91461ad",
+      "Name": "Book of Rogues - 5e Rogue Subclasses"
+    },
+    {
+      "UUID": "e0888ea4-c269-4b72-8879-83cbf83575d1",
+      "Name": "Ferryman"
+    },
+    {
+      "UUID": "18d151a2-eced-4786-b8cc-273c2b578d09",
+      "Name": "SB_Fencer"
+    },
+    {
+      "UUID": "ca1322c0-95f4-472f-be2a-b8e5f718bc22",
+      "Name": "Bloodletter"
+    },
+    {
+      "UUID": "e48d404b-5ef4-4808-8116-8db9e473c7ae",
+      "Name": "Shadowdancer"
+    },
+    {
+      "UUID": "dd4845b6-a1fa-3938-7d05-c887002446ad",
+      "Name": "Book of Sorcerers - 5e Sorcerer Subclasses"
+    },
+    {
+      "UUID": "d40b8322-5d61-492d-9a0c-e75be1a1bbb2",
+      "Name": "BB26Elemancer"
+    },
+    {
+      "UUID": "f48b2612-4d95-4601-b324-b8a07c9d90be",
+      "Name": "StoneSorcery"
+    },
+    {
+      "UUID": "53e17ac6-3207-41c0-a233-a22187583a5b",
+      "Name": "ASTRL Sorcerer - Phoenix Soul"
+    },
+    {
+      "UUID": "bd14df8d-b7e6-4588-a667-607df1eb5727",
+      "Name": "Sorcerer Subclass - The Bladeweaver"
+    },
+    {
+      "UUID": "a83a5961-4a09-43dd-b18e-3f79a286d316",
+      "Name": "Shadow Sorcery"
+    },
+    {
+      "UUID": "0ea0087b-b5b0-4d14-a5dd-096068d7d46f",
+      "Name": "Shadow Sorcery - Level 12"
+    },
+    {
+      "UUID": "2e686664-8fbb-4e08-9ec2-3eea5d0300ab",
+      "Name": "Dread Overlord (Nexus Version)"
+    },
+    {
+      "UUID": "f2b1c8cc-2b82-4f61-83ad-edd83f5ba8fd",
+      "Name": "Dread Overlord - Animate Dead Plus Plus Add-On"
+    },
+    {
+      "UUID": "f95f63bf-1696-46c9-aaf9-5916cc09acc3",
+      "Name": "DreadOverlordAddOnIE"
+    },
+    {
+      "UUID": "0cb5018a-f898-4446-9b9e-8f7a6c3fa9ea",
+      "Name": "GenieWarlock"
+    },
+    {
+      "UUID": "9d5e409f-5c4e-4c14-b1f3-6fd47c9359bf",
+      "Name": "The Raven Queen Patron"
+    },
+    {
+      "UUID": "7a57bc83-1ed2-4c7a-9e26-cd6a01f911f6",
+      "Name": "DarkHungerPact"
+    },
+    {
+      "UUID": "a4448861-64b0-45bc-a336-0da40518f1af",
+      "Name": "BladeOfLightShadow"
+    },
+    {
+      "UUID": "4b99849b-508d-485a-af43-86d81fb36c35",
+      "Name": "CelestialSorcerer"
+    },
+    {
+      "UUID": "6065a985-9582-4728-8851-7ac9cfb52b9e",
+      "Name": "WarlockWarrior"
+    },
+    {
+      "UUID": "5d30acc9-66aa-482b-8802-33aad93995e4",
+      "Name": "FathomlessWarlock"
+    },
+    {
+      "UUID": "2c9a8065-8628-4f20-ba35-8d48ac3ade32",
+      "Name": "邪术师子职业-起源维度·地球人"
+    },
+    {
+      "UUID": "4f905004-5213-ed88-ce0e-35755fa09d17",
+      "Name": "Book of Wizards - 5e Wizard Subclasses"
+    },
+    {
+      "UUID": "f1ebdf41-0b42-d212-e04f-99a00b5c7473",
+      "Name": "Fern"
+    },
+    {
+      "UUID": "029ca9b2-1797-494e-9ca9-9754eaade9bb",
+      "Name": "SB_BloodWizard"
+    },
+    {
+      "UUID": "c62ae435-c1a4-41b7-b887-4f24a6dcd846",
+      "Name": "Graviturgy Magic"
+    },
+    {
+      "UUID": "646d127d-6e6a-4d09-a2b0-2ec15b572e47",
+      "Name": "Chronurgy Magic"
+    },
+    {
+      "UUID": "275fc6ac-a99c-41b3-91fa-85b9131179c7",
+      "Name": "ChronurgyMagic5eSpells"
+    },
+    {
+      "UUID": "3fe2e411-b5b0-4676-bec4-e4cb0db45e0d",
+      "Name": "OriginFey"
+    },
+    {
+      "UUID": "ed1b4127-3501-4249-85db-9af901334b2a",
+      "Name": "Dimension_Traveler"
+    },
+    {
+      "UUID": "a2fe4685-b4a7-4cf3-b831-52ba3f902c62",
+      "Name": "Dimension Traveler - Unlock Level Curve Patch"
+    },
+    {
+      "UUID": "53f20c45-d251-47be-a8a8-2b68efe450f1",
+      "Name": "Dimension_Traveler_Remove Spell Quake"
+    },
+    {
+      "UUID": "60b7b37b-c006-4775-bda2-6ebb726acc12",
+      "Name": "Path of the Righteous"
+    },
+    {
+      "UUID": "73696165-6c32-4e31-914f-fc839aaef51d",
+      "Name": "DeathsongSet"
+    },
+    {
+      "UUID": "3ffdccdf-34f8-4c19-bd08-17ca9cf75cc7",
+      "Name": "Yiren"
+    },
+    {
+      "UUID": "8e004446-c965-4bd2-a381-daf616d176bb",
+      "Name": "九剑 NineSwordsClass"
+    },
+    {
+      "UUID": "330e9bca-2357-4f36-98d2-4cde42dc9c1b",
+      "Name": "SwordSaintClass"
+    },
+    {
+      "UUID": "353c4102-9aa5-a3d7-479e-b0625116ddb7",
+      "Name": "HuTao"
+    },
+    {
+      "UUID": "6699e0b8-3ed2-4f53-8221-a9c1825a7dc8",
+      "Name": "wu ren"
+    },
+    {
+      "UUID": "2ffc29d8-bd2b-f1b8-388f-64da4fdfe1b8",
+      "Name": "Final Fantasy Samurai Aeons"
+    },
+    {
+      "UUID": "4265d89b-4e72-467f-a3bf-a2a2df66d303",
+      "Name": "棋手 Go Player"
+    },
+    {
+      "UUID": "5e3ef58d-3ed8-4106-b733-9ba81a633cdd",
+      "Name": "MasterClass"
+    },
+    {
+      "UUID": "1eaa6046-2d5c-47e3-85f4-88c077f6d946",
+      "Name": "Blackguard"
+    },
+    {
+      "UUID": "d07a837a-4230-4427-bf93-f9850e4b8889",
+      "Name": "Blackguard - Level 12"
+    },
+    {
+      "UUID": "2f8f19a7-0e02-482f-aa37-61625f1bfff8",
+      "Name": "Blackguard - Deathsong"
+    },
+    {
+      "UUID": "a14e16ce-5255-4ccd-8886-ec13ba7b74de",
+      "Name": "Shade"
+    },
+    {
+      "UUID": "32cf2ce3-b7f1-48c2-85b3-6ed38a09de1a",
+      "Name": "Harlequin Class Mod-PATCH8"
+    },
+    {
+      "UUID": "32a16f6b-18a1-4ed3-9015-6334065d239f",
+      "Name": "DarkSlayer"
+    },
+    {
+      "UUID": "7bdffe58-ee79-48fd-80dc-0833490409e7",
+      "Name": "蕈研人 MyconidSavant"
+    },
+    {
+      "UUID": "8be1ab10-817c-4fe3-8954-4dc0da81ff55",
+      "Name": "Witcher Class - Reborn"
+    },
+    {
+      "UUID": "411d5c6e-2bd5-4e4e-ab72-67dcc37b8c0e",
+      "Name": "Blood Hunter"
+    },
+    {
+      "UUID": "266d02b7-f085-4aa4-9929-682662c76f09",
+      "Name": "Blood Hunter Expanded"
+    },
+    {
+      "UUID": "e9850071-5e84-dc8a-9168-3bb6b148aa77",
+      "Name": "Order of the Mutant Subclass for Blood Hunter"
+    },
+    {
+      "UUID": "3c7e652f-64b9-962d-bb65-0b9653b0bff0",
+      "Name": "BH Mutant + Expanded compatibility patch"
+    },
+    {
+      "UUID": "1fd47bc9-7821-4df0-8f13-155ca514a9a0",
+      "Name": "Punish"
+    },
+    {
+      "UUID": "79416edc-88c2-4dd0-ba72-1a70963b1f87",
+      "Name": "Cultivator"
+    },
+    {
+      "UUID": "665a10c3-a51a-4f36-9147-428fedabd948",
+      "Name": "Vessel Class"
+    },
+    {
+      "UUID": "63d2a82d-84e1-05be-60a3-fffddbacfba8",
+      "Name": "MindWeaver"
+    },
+    {
+      "UUID": "7894868b-8541-4736-aa86-3327a8f21163",
+      "Name": "Windtalker"
+    },
+    {
+      "UUID": "476523d2-05ab-4980-beaf-cdb814f410ec",
+      "Name": "Scrounger"
+    },
+    {
+      "UUID": "20c119b8-3fa1-4cc4-8256-50cf2a585759",
+      "Name": "Adventurer"
+    },
+    {
+      "UUID": "0b9fe8cc-f707-9980-cd34-dad38c6640d3",
+      "Name": "Duskblade"
+    },
+    {
+      "UUID": "a827da36-4086-4d47-9945-f45555555555",
+      "Name": "Magus_PF2E"
+    },
+    {
+      "UUID": "d4316b63-bd9c-4bcd-b31f-f45555555555",
+      "Name": "MagusBladeCantripSS"
+    },
+    {
+      "UUID": "f6f6178f-e3d5-46cc-bcb3-f45555555555",
+      "Name": "Magus Select Lower Level Arcana"
+    },
+    {
+      "UUID": "13db98cb-4c23-2822-02fd-616391b1ea6b",
+      "Name": "Maidens of Valhalla, Valkyrie Class"
+    },
+    {
+      "UUID": "c7a17ab9-682b-40d1-b5c8-318019e35ac0",
+      "Name": "PFInquisitor"
+    },
+    {
+      "UUID": "ac15914c-a9be-4d97-ac22-85bd6265c78a",
+      "Name": "Righteous and Inquisitor"
+    },
+    {
+      "UUID": "6fef0fb4-3c7e-7065-e423-cadbf581f0c0",
+      "Name": "FengShuiShi"
+    },
+    {
+      "UUID": "a5738581-77b3-d6bd-1a23-85f8ad64792d",
+      "Name": "YYS"
+    },
+    {
+      "UUID": "0949ba15-6573-ebc0-b864-975a987ee956",
+      "Name": "SwordMageClass"
+    },
+    {
+      "UUID": "8c4b1cd1-2409-401f-9a7f-73852a9506f7",
+      "Name": "Summoner"
+    },
+    {
+      "UUID": "20b6ea41-e2f8-6de7-af0a-4958bdeb5319",
+      "Name": "Evoker Class"
+    },
+    {
+      "UUID": "88fadf2c-152d-404e-b863-c12273559e1c",
+      "Name": "Artificer"
+    },
+    {
+      "UUID": "d1163cb6-4299-423b-b419-03ab8a573b33",
+      "Name": "Legendary Firearm"
+    },
+    {
+      "UUID": "93c6116d-631a-cdc4-c0d3-37c568de4b76",
+      "Name": "Mystic Class"
+    },
+    {
+      "UUID": "7637d00e-c6a1-7a6e-62f0-a98700c745a2",
+      "Name": "MysticDoubleResources"
+    },
+    {
+      "UUID": "32a0bb92-68fc-4c32-907d-15e88059bc5c",
+      "Name": "SoulTaker"
+    },
+    {
+      "UUID": "d5174a79-675d-4e77-b412-1dd05f051eb2",
+      "Name": "Succubus"
+    },
+    {
+      "UUID": "94ae2070-01e3-f342-e45f-14154db406f6",
+      "Name": "Class_Succubus"
+    },
+    {
+      "UUID": "92cafe38-f6d1-c3c8-1171-82ce8d30c707",
+      "Name": "War Dancer Class"
+    },
+    {
+      "UUID": "0c01af3c-671c-8cfa-a4e6-cad1cb237a85",
+      "Name": "Arcane Vanguard"
+    },
+    {
+      "UUID": "70e81215-e7d7-492b-a0a1-39d6c6bf45ae",
+      "Name": "Voidborne"
+    },
+    {
+      "UUID": "06e56530-48fb-4815-922a-20077d249f22",
+      "Name": "职业-歌剧演员"
+    },
+    {
+      "UUID": "06e56530-48fb-4815-922a-20077d249f6d",
+      "Name": "职业-心理学家"
+    },
+    {
+      "UUID": "96e31aa1-dfbd-4435-a9b5-a8fda28130f0",
+      "Name": "职业-狩魔猎人"
+    },
+    {
+      "UUID": "6974b9d1-f0e5-4cd1-bacc-53db679a7b57",
+      "Name": "自律人形 Doll"
+    },
+    {
+      "UUID": "a664c9eb-fb2b-47a5-a373-e15e330cab99",
+      "Name": "魔网黑客 WeaveHacker"
+    },
+    {
+      "UUID": "32182787-6440-48ac-86a9-c7484bc1ac13",
+      "Name": "时间之子 Timekeeper"
+    },
+    {
+      "UUID": "a14ced6e-e99d-49d8-ac8d-8750931ebef8",
+      "Name": "进化虫群 Evolution Swarm"
+    },
+    {
+      "UUID": "779dbcc2-4ae5-56ba-bfc4-26d776080da6",
+      "Name": "Paimon"
+    },
+    {
+      "UUID": "043820ad-43a8-fbb5-a3f2-318b36d47ff0",
+      "Name": "MF"
+    },
+    {
+      "UUID": "7fcf9613-4e0e-6cab-095f-7aeaa6df45ae",
+      "Name": "SymbioBlade"
+    },
+    {
+      "UUID": "c077537a-b16a-482f-a2b6-ef867ca75dcf",
+      "Name": "Blade of the Ruined King"
+    },
+    {
+      "UUID": "4d1e91b2-30d1-476c-a778-dc941a2bd7ac",
+      "Name": "Ruined King"
+    },
+    {
+      "UUID": "aa9191ce-b8e7-4783-b1b9-95cd96ae6645",
+      "Name": "Anti-Paladin Class"
+    },
+    {
+      "UUID": "9bb1b1ca-81b4-498f-839e-b9f7124780e0",
+      "Name": "WayOfTheLivingForce"
+    },
+    {
+      "UUID": "88b92ece-5f00-24b2-c276-bdd6c26c1b76",
+      "Name": "Fate Series Archer"
+    },
+    {
+      "UUID": "83d157a9-42fa-29cb-fd4a-52b053e36f20",
+      "Name": "Fate Series Saber"
+    },
+    {
+      "UUID": "c7da9d97-f632-4078-ba6a-e904ad387515",
+      "Name": "Priest Class"
+    },
+    {
+      "UUID": "f997136f-02d6-4906-ae0d-a888066d61c7",
+      "Name": "WoWPally"
+    },
+    {
+      "UUID": "2527857d-510f-4587-828f-40a82d4758f7",
+      "Name": "WoWDeathKnightClass"
+    },
+    {
+      "UUID": "8f0d9a35-6d42-4ffd-a277-574f5744480a",
+      "Name": "WoWDemonHunterClass"
+    },
+    {
+      "UUID": "fe0e670d-153b-82f1-6eb2-4653a704c158",
+      "Name": "FF14 Scholar FFXIV New Class"
+    },
+    {
+      "UUID": "50176be3-ab46-4559-3a20-7b85db4908df",
+      "Name": "FF14 Warrior FFXIV New Class"
+    },
+    {
+      "UUID": "5d4923ec-63d1-40f5-b0dc-e035c0cd4028",
+      "Name": "FF14 Paladin FFXIV New Class"
+    },
+    {
+      "UUID": "37c201d4-dadb-4099-b31f-4ab4b60a2b3a",
+      "Name": "Dragoon"
+    },
+    {
+      "UUID": "30419b5d-5943-c56e-f477-e80a263e12f7",
+      "Name": "DarkKnight Class - Embrace your darkness!"
+    },
+    {
+      "UUID": "4ef55659-e6ac-432b-809c-f3e130ea2302",
+      "Name": "WarriorOfLight"
+    },
+    {
+      "UUID": "3d89228b-5690-4306-b24e-632b8deebeb6",
+      "Name": "FF14 Astrologian"
+    },
+    {
+      "UUID": "27c3f2fc-6502-4a52-b225-1c962ab13960",
+      "Name": "White Mage"
+    },
+    {
+      "UUID": "c5e6c318-85af-40f1-aa4e-65af30279242",
+      "Name": "RedMage"
+    },
+    {
+      "UUID": "9b80716e-74bb-43e6-b2b3-9ed70425d97f",
+      "Name": "RedMageExtraFeat"
+    },
+    {
+      "UUID": "2b054228-432f-4629-9211-d36ff5f2a750",
+      "Name": "RedMagePatch3.4.1"
+    },
+    {
+      "UUID": "deba3096-24c5-4b6d-bd77-52c2e3661d21",
+      "Name": "Occultist Class (Blue Mage)"
+    },
+    {
+      "UUID": "59755707-a393-8cb9-b5cc-ce0bf6e87bef",
+      "Name": "Demon Slayer Class"
+    },
+    {
+      "UUID": "80426652-31c5-47f3-884a-f4527a635f17",
+      "Name": "血源复兴者 Bloodborn Revenant"
+    },
+    {
+      "UUID": "b41676a7-fae2-46e8-12e8-7a34c4c083b7",
+      "Name": "Reaper"
+    },
+    {
+      "UUID": "9a8fe3da-a2ce-4c79-be8d-98f7efaba34b",
+      "Name": "TeaMinisters"
+    },
+    {
+      "UUID": "06e7001e-c3ef-228a-1e9f-424cdf7e7ffb",
+      "Name": "Sword Dancers of Eilistraee"
+    },
+    {
+      "UUID": "7b97d03e-5e95-4de0-abf5-bea5722ef023",
+      "Name": "艾瑞莉娅 刀锋舞者"
+    },
+    {
+      "UUID": "a2c90da4-fa31-ae56-60c9-003313c0dd63",
+      "Name": "The_Hallowed_Seamstress_Gwen"
+    },
+    {
+      "UUID": "7d016a9d-0749-4e79-879b-199a835fa336",
+      "Name": "暗裔剑魔：职业"
+    },
+    {
+      "UUID": "3d9c6bd1-7c56-43da-b9e0-c60961f3b254",
+      "Name": "职业-英雄联盟1.5.2"
+    },
+    {
+      "UUID": "3d9c6bd1-7c56-43da-b9e0-c60961f35219",
+      "Name": "主职-英雄联盟-武器教程宝箱补丁"
+    },
+    {
+      "UUID": "756ffcc2-d612-47e6-92d2-e503e1ff0851",
+      "Name": "Untamed - CORE"
+    },
+    {
+      "UUID": "0b27e75c-eeb6-4ddc-944e-f8e0d6e6a486",
+      "Name": "Untamed - EXTRA - Companion at Level 1"
+    },
+    {
+      "UUID": "d1679b91-4430-48b2-b518-a478950cc5d3",
+      "Name": "Dissidia Heads - Standalone"
+    },
+    {
+      "UUID": "7616f854-3d6d-45b2-a8fd-58324babaa54",
+      "Name": "Koralina's Aesthetics - Head Collection"
+    },
+    {
+      "UUID": "5976b3ef-0bc0-4509-9e66-b739ff97fc33",
+      "Name": "Koralina's Aesthetics - Even More Heads"
+    },
+    {
+      "UUID": "92f9a38d-2429-4d03-8e36-e98534e854b9",
+      "Name": "♡ Mantis' Preset Collection [VOL. I]"
+    },
+    {
+      "UUID": "7f647f1c-767e-49b0-a160-deb36fb5f892",
+      "Name": "MiYaThs_Head_PreSet"
+    },
+    {
+      "UUID": "099a83ee-bd5e-4368-a4dd-5a6f5aff0328",
+      "Name": "OnHee's Head Presets"
+    },
+    {
+      "UUID": "0b069063-5304-4cce-949d-96626be3530a",
+      "Name": "Dark Urges - Standalone"
+    },
+    {
+      "UUID": "8377a991-ae75-4286-8841-a9be74aada4d",
+      "Name": "xx Head HEL"
+    },
+    {
+      "UUID": "dee6dde4-f9f5-456b-b7e3-5ac2eb87f87d",
+      "Name": "Ellian's Heads"
+    },
+    {
+      "UUID": "8c611d4b-75d9-40eb-ad61-15f898396e12",
+      "Name": "Faces of Faerûn"
+    },
+    {
+      "UUID": "ef0fb0e3-a4e1-4672-84b3-bc63260e12af",
+      "Name": "Vemperen's Other Heads"
+    },
+    {
+      "UUID": "56f43956-b1cb-43c6-badc-782c1e0def0f",
+      "Name": "Myky's Heads"
+    },
+    {
+      "UUID": "680b2b14-1663-0701-506a-c5c23c68247e",
+      "Name": "Myky's Hairstyles"
+    },
+    {
+      "UUID": "e91c28ae-49cc-48ee-964e-d510ecb45480",
+      "Name": "Younger Miquella hair"
+    },
+    {
+      "UUID": "4909b11d-fa26-4fd0-8c5b-9d8612ca07db",
+      "Name": "PK Hair Collection"
+    },
+    {
+      "UUID": "cd6fbba8-9777-4de2-86c2-dc11252b6aa8",
+      "Name": "Fairy_Hairstyle_No_Bangs"
+    },
+    {
+      "UUID": "6ce98c5e-5b71-4433-b9e5-b8833c25833b",
+      "Name": "Fairy_Hairstyle"
+    },
+    {
+      "UUID": "cb7e1417-b014-3648-3673-f7665645e782",
+      "Name": "Gortash Concept Art Hair"
+    },
+    {
+      "UUID": "8201a78c-1254-42a0-a9b3-0a8ea046c5b7",
+      "Name": "Dissidia's Hair for all Types"
+    },
+    {
+      "UUID": "139c922a-7657-4514-b393-0f08e992c985",
+      "Name": "Ellian's hair"
+    },
+    {
+      "UUID": "904055f7-12f5-655e-6e71-3d8c987ffa80",
+      "Name": "change orin hair"
+    },
+    {
+      "UUID": "5c4d6feb-0c36-4aee-acfb-d22d5373b867",
+      "Name": "Engravings hair"
+    },
+    {
+      "UUID": "455e4fc8-b3bd-43d0-9053-47561150570b",
+      "Name": "FinalFantasy Hairs By Ren"
+    },
+    {
+      "UUID": "a1eb3347-4ee5-4443-a394-d29160699629",
+      "Name": "Lightning_Hairstyle"
+    },
+    {
+      "UUID": "a055ea1c-2cc2-4185-9507-2cd255fe01af",
+      "Name": "Kyra's head and hair"
+    },
+    {
+      "UUID": "cf9f520e-a609-4efc-80b8-8239e6dc71bc",
+      "Name": "Messy Hair"
+    },
+    {
+      "UUID": "76010816-6f6a-4462-9aa3-e18635becf77",
+      "Name": "Messy bard hairstyles"
+    },
+    {
+      "UUID": "406b269d-8a9d-4d6c-ae9f-f460011de2e8",
+      "Name": "Hairstyles from the Continent"
+    },
+    {
+      "UUID": "e8766cb7-3791-4fd9-ba47-1ff7880082d8",
+      "Name": "Hairstyles of Faerun"
+    },
+    {
+      "UUID": "5d4f4d2b-3241-468a-9a35-2fc5e19cbd47",
+      "Name": "Long Straight Hair"
+    },
+    {
+      "UUID": "1fd44eaf-a4d2-4de4-9560-51a0c8a63987",
+      "Name": "Silver's Hair Pack"
+    },
+    {
+      "UUID": "c56e4b79-3bf3-446b-b06b-27dc86337663",
+      "Name": "Silver's Hair Pack 2"
+    },
+    {
+      "UUID": "b355f4c8-5642-4419-b485-8f8beb4d2cde",
+      "Name": "Silver's Modular Base Pack"
+    },
+    {
+      "UUID": "8ec75cf6-8256-4e2a-864c-b0c3743d5b75",
+      "Name": "Silver's Modular Bangs Pack"
+    },
+    {
+      "UUID": "22a5106e-1ca0-4fd4-8814-18fad02e8d44",
+      "Name": "Tasha's Cauldron of Hairstyles"
+    },
+    {
+      "UUID": "1ccb0216-5a79-4ce6-85e0-a144fc105b9f",
+      "Name": "Tasha's Cauldron of Hairstyles Pack 2"
+    },
+    {
+      "UUID": "da0b99ca-4406-49c1-bef9-3a08621280a2",
+      "Name": "Tav's Hair Salon - Tav's Hairpack"
+    },
+    {
+      "UUID": "bfad4cdb-0b02-435a-96c7-06c0f6533055",
+      "Name": "Tav's Hairpack - Icon Patch"
+    },
+    {
+      "UUID": "98cd5525-1a24-44f4-885a-d95140ab3a8f",
+      "Name": "Tav's Hairpack - Patch for Custom Races"
+    },
+    {
+      "UUID": "8e71ea12-607e-4fbc-91d5-3742a59f9d7a",
+      "Name": "V_Hairstyle"
+    },
+    {
+      "UUID": "54ebec6c-00ce-48e1-8b75-53b6b72ecc3a",
+      "Name": "Vessnelle_Hair1"
+    },
+    {
+      "UUID": "d357aca8-e222-4c09-8b49-54354405502e",
+      "Name": "Vessnelle_Hair2"
+    },
+    {
+      "UUID": "fb9c340a-771a-46e8-bc7c-0d40b80c1885",
+      "Name": "Vessnelle_Hair3"
+    },
+    {
+      "UUID": "7661f2db-28a1-44d0-a52a-9485cf9019eb",
+      "Name": "Vessnelle_Hair4"
+    },
+    {
+      "UUID": "f614154d-9ff2-4703-9c7d-e7cd043a5448",
+      "Name": "WOLF Candy Floss Hair Colors"
+    },
+    {
+      "UUID": "2419ec83-27cc-4b2f-900d-b4115bc4a0fd",
+      "Name": "WOLF Sunset Dreams Hair Colors"
+    },
+    {
+      "UUID": "86fc2d97-c70c-43e8-8132-e9a4d7b7fc4f",
+      "Name": "WOLF Goth Hair Colors"
+    },
+    {
+      "UUID": "adbc4f0e-4e88-4fe4-9030-5021d533823b",
+      "Name": "Yves Hair Gallery"
+    },
+    {
+      "UUID": "9cf090c6-83d4-400a-b51e-32bf989ace4b",
+      "Name": "YHG WotD Aasimar Compatibility Patch"
+    },
+    {
+      "UUID": "dfdb69c0-23ed-46a7-83bb-39fbbb84308c",
+      "Name": "Toarie's Autosnap Hairpack"
+    },
+    {
+      "UUID": "8e8817b1-f50e-46c5-8db6-6d0e0b879fe4",
+      "Name": "Toarie's Autosnap Hairpack - Icon Patch"
+    },
+    {
+      "UUID": "6ab61d7c-f39a-4147-bd06-f4618b333167",
+      "Name": "Glitzy_horns"
+    },
+    {
+      "UUID": "192f57e4-a961-47be-ab94-e70042f9d211",
+      "Name": "Horns of Faerûn"
+    },
+    {
+      "UUID": "cfed36c5-82d2-41c3-a287-f679e96b4ca0",
+      "Name": "Horns of Faerun Modded Races Patch"
+    },
+    {
+      "UUID": "b4f41d44-d7a2-44bd-818e-fcb1cb0ebe0e",
+      "Name": "Horns of Plenty"
+    },
+    {
+      "UUID": "8cca3b56-7c62-4a35-b8a7-59218b8362cd",
+      "Name": "Horns of Thedas"
+    },
+    {
+      "UUID": "a952bb44-2cb5-4e6a-ad7b-b431a2249129",
+      "Name": "Kylin's Horns"
+    },
+    {
+      "UUID": "cc869b59-a2b6-4ed0-a7c6-58801b7a5255",
+      "Name": "Orthon's Horns"
+    },
+    {
+      "UUID": "c1d7f569-acb3-4c91-8f67-c1e778bfdf62",
+      "Name": "PseudoKociaras' Horns"
+    },
+    {
+      "UUID": "e2225db3-b636-4b4d-bcf0-613f54c9afd5",
+      "Name": "Alt Horns for Tieflings Pack 1"
+    },
+    {
+      "UUID": "d031acf9-47c1-4314-9524-2fa4c19a97ff",
+      "Name": "Alt Horns for Tieflings Pack 2"
+    },
+    {
+      "UUID": "3fe730cb-fc9c-4baf-a403-f906a992d2db",
+      "Name": "Alt Horns for Tieflings Pack 3"
+    },
+    {
+      "UUID": "ee8c8f2f-df9b-e671-67b9-5480c3db2d15",
+      "Name": "MB0_MoonlightHC"
+    },
+    {
+      "UUID": "6b00106b-8cde-43f8-804d-91032f5e6946",
+      "Name": "Fire_Keeper"
+    },
+    {
+      "UUID": "59b488db-40eb-4a1b-93d3-2d8bfd683aa7",
+      "Name": "Veils of Faerun - Beard Slot"
+    },
+    {
+      "UUID": "4ce856d6-5c81-47d1-95f4-b83e33e63c56",
+      "Name": "VulpineStarterPack"
+    },
+    {
+      "UUID": "7138dd34-d9d8-4820-b6f2-6add152f1ae6",
+      "Name": "FelineStarterPack"
+    },
+    {
+      "UUID": "796c7e2f-f728-4e08-8511-1ce7332527ab",
+      "Name": "NPC Eye, Skin, Hair Colours"
+    },
+    {
+      "UUID": "525600ac-ca07-4745-a5bc-0a620975e2f3",
+      "Name": "ASTRL Hair Color Supplement"
+    },
+    {
+      "UUID": "7a741e61-cf7c-46cc-b1b5-b67fbefd2ff4",
+      "Name": "ASTRL Hair Color Collection"
+    },
+    {
+      "UUID": "31a373b2-5943-4a22-8aa5-410ca33792a5",
+      "Name": "ASTRL Wondrous Skintones"
+    },
+    {
+      "UUID": "da0e8d69-535c-4218-a42f-118c377184ca",
+      "Name": "ASTRL Sublime Skintones"
+    },
+    {
+      "UUID": "af7f742c-c484-441e-8d06-eda735233068",
+      "Name": "ASTRL Natural Skintones"
+    },
+    {
+      "UUID": "78537082-46a0-42c7-a718-d2dc9950cfdd",
+      "Name": "ASTRL Fantasy Skintones"
+    },
+    {
+      "UUID": "b997039a-7927-4d22-a50a-6045a2db8da0",
+      "Name": "SK's More CC Colours"
+    },
+    {
+      "UUID": "bb888c67-b2fa-4adc-a258-eed3f05927c3",
+      "Name": "Eyepatch collection"
+    },
+    {
+      "UUID": "4d200a02-3fb7-48b8-bff3-bf7bb9df00c2",
+      "Name": "P4_Eye_Colours"
+    },
+    {
+      "UUID": "04d882a5-a1c8-4527-8772-3973d6b11aa5",
+      "Name": "ASTRL Understated Eyes"
+    },
+    {
+      "UUID": "e6eb4b0f-a921-4632-b324-05c0619fcdc1",
+      "Name": "ASTRL Feywild Eyes"
+    },
+    {
+      "UUID": "b0c1b53b-0d9b-43b4-803d-1cc62aa9389c",
+      "Name": "ASTRL Demon Eyes"
+    },
+    {
+      "UUID": "d1927184-8763-4d70-ae52-8295f791548a",
+      "Name": "ASTRL Glowing Eyes"
+    },
+    {
+      "UUID": "e8c6faa2-6f45-42f6-9529-4188dcd70f14",
+      "Name": "WrinkleMapeSmoothn"
+    },
+    {
+      "UUID": "01d87964-fc46-7140-b29e-3956de333929",
+      "Name": "Crazy Color pack"
+    },
+    {
+      "UUID": "a095fce4-a8c9-0e6c-1b17-5ee0dd04b21c",
+      "Name": "Dragonborn Extra Tabs - Horns and Hair"
+    },
+    {
+      "UUID": "a04b5d77-86fb-288b-48ec-fb1724d0419a",
+      "Name": "Skybound Wings - Primal Pack - Dragonborn CC"
+    },
+    {
+      "UUID": "a382886c-a6e1-48ae-931b-0ca7008d9606",
+      "Name": "谪仙[三仙归人]1.6"
+    },
+    {
+      "UUID": "673c5b7b-a274-4916-ad89-4e3c591e1187",
+      "Name": "Flutter and Whimsy (Fairy Race)"
+    },
+    {
+      "UUID": "24b2706b-683a-4a8b-b127-f36e280404d8",
+      "Name": "魅魔3R"
+    },
+    {
+      "UUID": "16ba58e4-3ee5-4cfd-81e8-5a9f6d3f6b46",
+      "Name": "HalfDragon"
+    },
+    {
+      "UUID": "630fc302-22eb-4166-97de-32456c84e732",
+      "Name": "Half-Dragon - CC Patches - AIO"
+    },
+    {
+      "UUID": "1fd65e74-035b-4824-bf11-5637aac5299b",
+      "Name": "Half-Dragon Half-Aasimar CC Patches"
+    },
+    {
+      "UUID": "211c1a51-bc96-4bd2-a7be-f7e7a883d7d2",
+      "Name": "Half-Dragon - CC Patches - dissidia's Hair"
+    },
+    {
+      "UUID": "0da0425b-df47-4628-889a-52a603788534",
+      "Name": "Half-Dragon - CC Patches - dissidia's Heads"
+    },
+    {
+      "UUID": "10071b75-0505-45c4-b161-a843358ccbaa",
+      "Name": "Half-Dragon - CC Patches - Hair Mixer"
+    },
+    {
+      "UUID": "ed83a2c2-c620-4c10-afe5-f00945713606",
+      "Name": "Half-Dragon - CC Patches - Vanilla Horns"
+    },
+    {
+      "UUID": "5d646489-f94e-488e-a016-895403870a2b",
+      "Name": "SolarPlayerRace"
+    },
+    {
+      "UUID": "d0fbb8b3-fc51-46a1-be66-550b33915b32",
+      "Name": "SolarPlayerRaceCC"
+    },
+    {
+      "UUID": "0ab1513a-0bf5-4cd6-871b-8b7f7ceb7703",
+      "Name": "天使"
+    },
+    {
+      "UUID": "3a3f9b29-7079-4cc8-b6e2-2a88beaf0934",
+      "Name": "DisplacerPlayerRace"
+    },
+    {
+      "UUID": "167b846f-0a0b-4e0c-a9d0-df448be1320a",
+      "Name": "ASTRL Tiefling Subraces CHS"
+    },
+    {
+      "UUID": "1aa49383-9208-4cc0-96b6-e827819d71d0",
+      "Name": "WitchElf"
+    },
+    {
+      "UUID": "ec73e428-0a18-475c-95db-fb5c1e797874",
+      "Name": "CE_WitchElf_MovementPatch"
+    },
+    {
+      "UUID": "d8720307-4b97-824e-9a79-0a5834a2c8bb",
+      "Name": "A Platinum Dragonborn"
+    },
+    {
+      "UUID": "8df003a3-7cbd-dd4f-2e5a-553431513ce1",
+      "Name": "LegacyOfDeath"
+    },
+    {
+      "UUID": "581c6b53-c284-4927-bc8e-a2bb258ea3ab",
+      "Name": "Divine_Punishment"
+    },
+    {
+      "UUID": "4befb8a7-2075-465d-a22a-1a1a6eed7d46",
+      "Name": "Divine_Order"
+    },
+    {
+      "UUID": "f6082718-c78a-4294-a886-ae21855b0551",
+      "Name": "Destiny"
+    },
+    {
+      "UUID": "1fe77c55-5198-4117-9f6a-27a39a098910",
+      "Name": "Radiant_Blast"
+    },
+    {
+      "UUID": "a10a89cd-471c-357b-75ca-78e5226e97ff",
+      "Name": "Gestalt"
+    },
+    {
+      "UUID": "13baaf63-8735-4ad7-8bba-a9ac13fec7fa",
+      "Name": "TitansGrip"
+    },
+    {
+      "UUID": "28e3b19a-a760-bf3f-53cf-4f025f608320",
+      "Name": "dotashops"
+    },
+    {
+      "UUID": "f323b958-b845-4c79-b139-d39570658fbb",
+      "Name": "Animate Dead++"
+    },
+    {
+      "UUID": "7ea10fb3-ccd0-44dd-bda6-7e2fc8628fb7",
+      "Name": "Animate Dead++ Spell List Addon"
+    },
+    {
+      "UUID": "1e8d77fd-ceff-4ebc-be68-9abb2d520a39",
+      "Name": "Animate Dead++ SE Automation"
+    },
+    {
+      "UUID": "65198f82-4248-48b4-aae6-992995b14074",
+      "Name": "Undead Thralls Fix"
+    },
+    {
+      "UUID": "d76ff1e5-e09e-4565-a9d2-a035037f6134",
+      "Name": "Valkrana's Skeleton Crew Feat"
+    },
+    {
+      "UUID": "4b83dd7a-0d18-4d6b-a6d3-e540a17c43de",
+      "Name": "Valkrana's Undead Encounters"
+    },
+    {
+      "UUID": "2eff8b0a-6438-4bbf-90af-a24fe65f54ca",
+      "Name": "VSC and VUE CX"
+    },
+    {
+      "UUID": "7ec9df06-62f9-4677-868b-ae0bb6bfff19",
+      "Name": "Valkrana's Skeletal Challenge"
+    },
+    {
+      "UUID": "b4568e73-abfb-4824-8730-7650eb91e5cb",
+      "Name": "Valkrana's Skeleton Crew XP Enabled"
+    },
+    {
+      "UUID": "04c9dcd5-9bc2-4560-8c41-a801bfbca5ed",
+      "Name": "Valkrana's Limited Edition Bone"
+    },
+    {
+      "UUID": "87bb1e3e-89f7-4d10-be13-1c382eb5c653",
+      "Name": "Control Undead Complete"
+    },
+    {
+      "UUID": "8fead2e7-a690-4cd1-9d03-634fa0067abc",
+      "Name": "Control Undead No Level Requirement"
+    },
+    {
+      "UUID": "c10aa909-2d24-4848-8e73-5e06eb3f04ab",
+      "Name": "Command Undead"
+    },
+    {
+      "UUID": "3e303d29-c44c-4355-b4da-35edb432ad08",
+      "Name": "Valkrana's Necrobroker Wizard Subclass"
+    },
+    {
+      "UUID": "1b215646-6200-451a-9c4a-b21406f69edd",
+      "Name": "Many More Monsters"
+    },
+    {
+      "UUID": "9010c099-c1e7-4ea8-8990-a883d6814975",
+      "Name": "AbsoluteWrath"
+    },
+    {
+      "UUID": "1cbfba5b-55fe-4848-b143-7aaa1150b7b8",
+      "Name": "DotaBuff"
+    },
+    {
+      "UUID": "17c00eba-2727-474e-a914-652cc5f85b59",
+      "Name": "Critical Miss"
+    },
+    {
+      "UUID": "fce7de58-bd9b-4027-954a-7dce37020b0b",
+      "Name": "CriticalMissPatch"
+    },
+    {
+      "UUID": "2f738823-c431-49a0-88eb-de49fa1fa391",
+      "Name": "EyeOfVecna"
+    },
+    {
+      "UUID": "dd4c3314-eaf1-48e9-ab5b-607f4ae206ec",
+      "Name": "HandOfVecna"
+    },
+    {
+      "UUID": "af6809f6-2539-4f38-9af8-6f7b28652fb4",
+      "Name": "Rebalance_Cantrips"
+    },
+    {
+      "UUID": "9721ea3b-cf61-41f8-9e10-4b8516f3ce72",
+      "Name": "Monk 5e Adjustments"
+    },
+    {
+      "UUID": "9f18515d-4d92-aa6d-fe66-fc3c508ff970",
+      "Name": "Mizora's Rewards"
+    },
+    {
+      "UUID": "4e592af1-392e-48bb-bba5-b297e87e65d4",
+      "Name": "WildMagicD100"
+    },
+    {
+      "UUID": "4cba7c55-75a6-4722-a7e2-156363ce0ae2",
+      "Name": "CreateSpellSlots6And9"
+    },
+    {
+      "UUID": "8f01fd84-ea83-401c-a04a-8d981eabcb3a",
+      "Name": "IllithidPowersOverhaul"
+    },
+    {
+      "UUID": "c2c2e7dd-86ff-4f9f-8e6c-bf0f0b939f4c",
+      "Name": "Illithid Powers Overhaul - No Nerfs"
+    },
+    {
+      "UUID": "be37d703-7597-4878-90bf-9c4221835509",
+      "Name": "Illithid Emporium"
+    },
+    {
+      "UUID": "d322d3bc-6860-4451-aaac-f0793d9ca2c0",
+      "Name": "武器附魔 Weapon Special Abilities"
+    },
+    {
+      "UUID": "1383a0c7-a37e-4320-8138-306844234ba6",
+      "Name": "工匠重置 GuildArtisan Overhaul"
+    },
+    {
+      "UUID": "8c2471d1-1fa8-4104-8f5c-cc908819ab28",
+      "Name": "蘸取重置 DipOverhaul"
+    },
+    {
+      "UUID": "2cbdc5ab-2fc4-4646-945a-782599fae51d",
+      "Name": "纷争物品包 BattleItemPack"
+    },
+    {
+      "UUID": "b2cf9ce7-3836-4b07-b245-9b1e0a299110",
+      "Name": "PowerHunger"
+    },
+    {
+      "UUID": "19583571-5dd9-4a59-b4c3-e85d5ced7f02",
+      "Name": "Better Helmets -- 2 Damage"
+    },
+    {
+      "UUID": "75edc3ad-46ec-4de2-9ebe-dc972a31f24f",
+      "Name": "ARSENAL MOD - Weapon Balance Overhaul"
+    },
+    {
+      "UUID": "5c0f4f2a-0531-4d30-ab84-d50410da0e8f",
+      "Name": "DamageCombos"
+    },
+    {
+      "UUID": "1e487418-729f-4c29-8de3-55bb70324d86",
+      "Name": "Stackable ASI Feats"
+    },
+    {
+      "UUID": "a07454c4-89ba-4f1d-b49c-f45555555555",
+      "Name": "FactionSwitcher"
+    },
+    {
+      "UUID": "366a4f80-0459-40d2-a440-08d405e652b2",
+      "Name": "Passive Boost DeDuplicator"
+    },
+    {
+      "UUID": "08e267cf-bf28-4e29-8711-8282ed017fcb",
+      "Name": "DatabaseCleaner"
+    },
+    {
+      "UUID": "04d305aa-5be7-4604-821d-d632bae2fdf3",
+      "Name": "Fallen_CC_Cleaner"
+    },
+    {
+      "UUID": "2b262b18-1058-40fc-8055-4349bfd8959a",
+      "Name": "Target_Silence"
+    },
+    {
+      "UUID": "f571f706-2d9b-9b2d-7775-1e8399360d85",
+      "Name": "NoTutorialPopup"
+    },
+    {
+      "UUID": "271d5d51-20f7-41d1-88ec-805afef41b19",
+      "Name": "Awakened Spear of Shar"
+    },
+    {
+      "UUID": "9e30653e-f1f4-42ea-893a-fa812405862b",
+      "Name": "Awakened Spear of Selûne"
+    },
+    {
+      "UUID": "76307fbd-505d-4247-b263-0392f291e885",
+      "Name": "Awakened Blood of Lathander"
+    },
+    {
+      "UUID": "1f666801-df81-4cad-8a01-39d547291bba",
+      "Name": "Illithid Dominion"
+    },
+    {
+      "UUID": "8bc6bdb6-1387-4e8f-993e-4bdaf5228aeb",
+      "Name": "Infinite Elixirs"
+    },
+    {
+      "UUID": "5d11d69f-e715-41ff-aaeb-987659685249",
+      "Name": "Infinite Potions"
+    },
+    {
+      "UUID": "f4d457f8-f217-4786-ad4d-8905d62a158a",
+      "Name": "Infinite Alchemy Components"
+    },
+    {
+      "UUID": "8f44e003-3eec-44b6-9eac-842f06710bd3",
+      "Name": "Infinite Coatings"
+    },
+    {
+      "UUID": "c76e500f-1d91-4149-952a-63e2dca0de0f",
+      "Name": "Infinite Arrows"
+    },
+    {
+      "UUID": "4301755b-5586-420d-a726-dcc802333c42",
+      "Name": "Trashcan"
+    },
+    {
+      "UUID": "c7c3ba79-97bd-411e-82f4-1c615e9945a7",
+      "Name": "TradeWithWithers"
+    },
+    {
+      "UUID": "fab6a124-7087-4693-89ba-4ebd4dc8fe0b",
+      "Name": "TradeWithWithersResetInventory"
+    },
+    {
+      "UUID": "9e940c1e-aa3c-45d2-a7e8-cd9aa5561c6e",
+      "Name": "TradersLoot"
+    },
+    {
+      "UUID": "d867677e-f24b-48ec-ab20-98dab116a371",
+      "Name": "Weapon Skill DW"
+    },
+    {
+      "UUID": "d903677e-f24b-48ec-ab20-98dab116a371",
+      "Name": "Weapon Skill Cooldown"
+    },
+    {
+      "UUID": "c0b825ad-950e-dae1-7b83-6ff95dbb6b3e",
+      "Name": "Free Equipment Swapping"
+    },
+    {
+      "UUID": "a634d210-9926-494d-95bd-f263a092790e",
+      "Name": "MusicPerformWorkaround"
+    },
+    {
+      "UUID": "ed77cbba-b2ff-4922-b2f5-6125bf2be40c",
+      "Name": "YMS_TheShowMustGoOn"
+    },
+    {
+      "UUID": "dc79d211-7095-4759-b64a-6df30fc3cf0d",
+      "Name": "NoInspCap"
+    },
+    {
+      "UUID": "5c189358-8da7-4c03-a92c-bf426804b139",
+      "Name": "Raised Ability Score Caps"
+    },
+    {
+      "UUID": "c6d0164d-6ae7-ff37-492c-26b0482b2475",
+      "Name": "Normal Half Illithid"
+    },
+    {
+      "UUID": "142323a2-cd9e-68bd-6023-4ccdb28683b4",
+      "Name": "Save Alfira"
+    },
+    {
+      "UUID": "681340e0-3c0d-464a-998a-6fec834f3b7a",
+      "Name": "5e Spells Compatibility AIO"
+    },
+    {
+      "UUID": "a6e5ca36-d0f4-4d39-83c4-77443384c5dd",
+      "Name": "2e Spells Compatibility AIO"
+    },
+    {
+      "UUID": "da838ab2-4d4b-4ca2-9e11-0257a03b13fc",
+      "Name": "Warlock Spell List Fixer"
+    },
+    {
+      "UUID": "71f4c896-045d-4bb9-b7ad-55f1332b61d2",
+      "Name": "SpellListSorter"
+    },
+    {
+      "UUID": "614e526f-f5a7-4c42-8f39-a71279125a2a",
+      "Name": "HonourFix"
+    },
+    {
+      "UUID": "b2c7c572-faaa-43ae-8609-29d16fd83bb0",
+      "Name": "Patches for CC Races lsx"
+    },
+    {
+      "UUID": "7131033f-821a-3993-dad4-5bc235cbeb3b",
+      "Name": "AnimationUnlocker"
+    },
+    {
+      "UUID": "26e7658b-ae40-46f2-b032-405e2fb09719",
+      "Name": "ProgressionPreview"
+    },
+    {
+      "UUID": "67fbbd53-7c7d-4cfa-9409-6d737b4d92a9",
+      "Name": "CompatibilityFramework"
+    },
+    {
+      "UUID": "92af0ebd-a04c-4e9c-8306-b947aac4c127",
+      "Name": "Carry Weight Increased 9000"
+    }
+  ]
+}

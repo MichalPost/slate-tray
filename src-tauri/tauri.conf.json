@@ -1,0 +1,42 @@
+{
+  "productName": "BG3模组管理器",
+  "version": "2.0.0",
+  "identifier": "com.bg3modmanager.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "pnpm sidecar:build && pnpm build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "BG3模组管理器",
+        "width": 1280,
+        "height": 800,
+        "minWidth": 900,
+        "minHeight": 600
+      }
+    ],
+    "security": {
+      "csp": null,
+      "capabilities": ["default"]
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "externalBin": ["binaries/bg3mm-sidecar"],
+    "resources": {
+      "binaries/*.dll": "",
+      "binaries/*.json": "",
+      "binaries/lib/*.dll": "lib"
+    },
+    "icon": ["icons/icon.ico"],
+    "windows": {
+      "wix": {
+        "language": "zh-CN"
+      }
+    }
+  }
+}

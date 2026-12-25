@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>false</PublishSingleFile>
+    <AssemblyName>bg3mm-sidecar</AssemblyName>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="LSLib">
+      <HintPath>lib\LSLib.dll</HintPath>
+    </Reference>
+    <Reference Include="SharpCompress">
+      <HintPath>lib\SharpCompress.dll</HintPath>
+    </Reference>
+    <Reference Include="ZstdSharp">
+      <HintPath>lib\ZstdSharp.dll</HintPath>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- 将 native dll 复制到输出目录 -->
+    <None Include="lib\LSLibNative.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="lib\Ijwhost.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="lib\LZ4.dll" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="lib\LZ4pn.dll" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

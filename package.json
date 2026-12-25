@@ -1,0 +1,52 @@
+{
+  "name": "bg3-mod-manager",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc && vite build",
+    "preview": "vite preview",
+    "test": "pnpm test:frontend && pnpm test:sidecar && pnpm test:tauri && pnpm sidecar:smoke",
+    "test:frontend": "node scripts/run-frontend-tests.mjs",
+    "test:sidecar": "dotnet test src-sidecar.Tests/BG3Sidecar.Tests.csproj",
+    "test:tauri": "cargo test --manifest-path src-tauri/Cargo.toml",
+    "verify:release": "node scripts/verify-release.mjs",
+    "tauri": "pnpm exec tauri",
+    "tauri:dev": "pnpm exec tauri dev",
+    "tauri:build": "pnpm exec tauri build",
+    "sidecar:build": "node scripts/build-sidecar.mjs",
+    "sidecar:prepare": "node scripts/prepare-sidecar.mjs",
+    "sidecar:smoke": "node scripts/smoke-sidecar.mjs",
+    "build:all": "pnpm tauri:build"
+  },
+  "dependencies": {
+    "@dnd-kit/core": "^6.3.1",
+    "@dnd-kit/sortable": "^10.0.0",
+    "@dnd-kit/utilities": "^3.2.2",
+    "@tauri-apps/api": "^2.11.0",
+    "@tauri-apps/plugin-clipboard-manager": "^2.3.2",
+    "@tauri-apps/plugin-dialog": "^2.7.1",
+    "@tauri-apps/plugin-fs": "^2.5.1",
+    "@tauri-apps/plugin-shell": "^2.3.5",
+    "@tauri-apps/plugin-store": "^2.4.3",
+    "clsx": "^2.1.1",
+    "immer": "^11.1.8",
+    "lucide-react": "^0.517.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tailwind-merge": "^3.6.0",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.0",
+    "@tauri-apps/cli": "^2.11.2",
+    "@types/node": "25.9.1",
+    "@types/react": "^19.2.2",
+    "@types/react-dom": "^19.2.2",
+    "@vitejs/plugin-react": "^6.0.2",
+    "tailwindcss": "^4.3.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.0.14"
+  }
+}
