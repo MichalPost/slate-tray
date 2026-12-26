@@ -1,4 +1,4 @@
-name: Build & Release Windows Installers
+name: Build, Test & Release (Windows)
 
 on:
   push:
@@ -8,6 +8,11 @@ on:
       - 'docs/**'
     tags:
       - 'v*'
+  pull_request:
+    branches: [main, master]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
     inputs:
       release_channel:
@@ -19,12 +24,12 @@ permissions:
   contents: write
 
 concurrency:
-  group: release-windows-${{ github.ref }}
-  cancel-in-progress: false
+  group: windows-ci-release-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  build-windows-installer:
-    name: Build Windows x64 Installers (.exe NSIS + .msi WiX)
+  build-test-release-windows:
+    name: Build, Test & Release (Windows x64)
     runs-on: windows-latest
 
     steps:
@@ -65,6 +70,7 @@ jobs:
             ${{ runner.os }}-nuget-
 
       - name: Cache Tauri Windows Bundler Tools (WiX & NSIS)
+        if: github.event_name != 'pull_request'
         uses: actions/cache@v6.1.0
         with:
           path: ~/AppData/Local/tauri
@@ -79,7 +85,25 @@ jobs:
           shared-key: release-windows-x64
           cache-on-failure: true
 
+      - name: Install Frontend Dependencies
+        run: bun install
+
+      - name: Run Frontend Unit Tests
+        run: bun test ./src
+
+      - name: Typecheck & Build Vite Frontend Bundle
+        run: bun run build
+
+      - name: Build & Stage .NET 8 Sidecar + Smoke Test
+        run: |
+          bun run sidecar:build
+          bun run sidecar:smoke
+
+      - name: Run Rust Backend Unit Tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
       - name: Resolve Release Version & Tag
+        if: github.event_name != 'pull_request'
         id: version
         shell: pwsh
         run: |
@@ -135,39 +159,40 @@ jobs:
           "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
           "prerelease=$prerelease" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
 
-      - name: Install Frontend Dependencies
-        run: bun install
-
-      - name: Run Frontend Unit Tests
-        run: bun test ./src
-
-      - name: Build & Stage .NET 8 Sidecar + Smoke Test
-        run: |
-          bun run sidecar:build
-          bun run sidecar:smoke
-
-      - name: Detect Optional Tauri Updater Signing Key
+      - name: Prepare Tauri Build Config
+        if: github.event_name != 'pull_request'
         id: signing
         shell: pwsh
         env:
           SIGN_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           UPDATER_PUBKEY: ${{ secrets.TAURI_UPDATER_PUBKEY }}
         run: |
-          if (-not [string]::IsNullOrWhiteSpace($env:SIGN_KEY) -and -not [string]::IsNullOrWhiteSpace($env:UPDATER_PUBKEY)) {
-            Write-Host "检测到签名密钥与公钥，启用在线自动更新签名模式 (tauri.updater.conf.json)"
-            $confPath = (Resolve-Path "src-tauri/tauri.updater.conf.json").Path
-            $json = Get-Content $confPath -Raw | ConvertFrom-Json
-            $json.plugins.updater.pubkey = $env:UPDATER_PUBKEY.Trim()
-            [System.IO.File]::WriteAllText($confPath, ($json | ConvertTo-Json -Depth 10), [System.Text.UTF8Encoding]::new($false))
-            "has_key=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-            "tauri_args=--target x86_64-pc-windows-msvc --config src-tauri/tauri.updater.conf.json" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-          } else {
-            Write-Host "未配置 TAURI_SIGNING_PRIVATE_KEY，启用零密钥直出安装包模式 (NSIS .exe + WiX .msi)"
-            "has_key=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
-            "tauri_args=--target x86_64-pc-windows-msvc" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          $utf8NoBom = [System.Text.UTF8Encoding]::new($false)
+          $overridePath = Join-Path (Resolve-Path "src-tauri").Path "tauri.ci.override.json"
+          $override = [ordered]@{
+            build = [ordered]@{
+              beforeBuildCommand = $null
+            }
           }
 
+          if (-not [string]::IsNullOrWhiteSpace($env:SIGN_KEY) -and -not [string]::IsNullOrWhiteSpace($env:UPDATER_PUBKEY)) {
+            Write-Host "检测到签名密钥与公钥，启用在线自动更新签名模式并跳过重复 beforeBuildCommand"
+            $updaterConfPath = (Resolve-Path "src-tauri/tauri.updater.conf.json").Path
+            $updaterConf = Get-Content $updaterConfPath -Raw | ConvertFrom-Json
+            $updaterConf.plugins.updater.pubkey = $env:UPDATER_PUBKEY.Trim()
+            $override["bundle"] = $updaterConf.bundle
+            $override["plugins"] = $updaterConf.plugins
+            "has_key=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          } else {
+            Write-Host "未配置 TAURI_SIGNING_PRIVATE_KEY，启用零密钥直出安装包模式并跳过重复 beforeBuildCommand"
+            "has_key=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          }
+
+          [System.IO.File]::WriteAllText($overridePath, ($override | ConvertTo-Json -Depth 20), $utf8NoBom)
+          "tauri_args=--target x86_64-pc-windows-msvc --config src-tauri/tauri.ci.override.json" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
       - name: Build & Publish GitHub Release
+        if: github.event_name != 'pull_request'
         uses: tauri-apps/tauri-action@v1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -189,6 +214,7 @@ jobs:
           uploadUpdaterJson: ${{ steps.signing.outputs.has_key == 'true' }}
 
       - name: Upload Windows Installer Artifacts (.exe & .msi)
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v7.0.2
         with:
           name: slate-tray-windows-x64-${{ steps.version.outputs.tag }}
