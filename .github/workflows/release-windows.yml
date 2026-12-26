@@ -100,7 +100,7 @@ jobs:
           bun run sidecar:smoke
 
       - name: Run Rust Backend Unit Tests
-        run: cargo test --manifest-path src-tauri/Cargo.toml
+        run: cargo test --manifest-path src-tauri/Cargo.toml --release --target x86_64-pc-windows-msvc
 
       - name: Resolve Release Version & Tag
         if: github.event_name != 'pull_request'
