@@ -52,9 +52,11 @@ export function AboutModal() {
     >
       <div className="space-y-4">
         <div className="flex items-center gap-4 rounded-xl border border-border bg-muted/35 p-4">
-          <div className="flex size-14 shrink-0 items-center justify-center rounded-xl border border-primary/35 bg-primary/15 text-primary font-extrabold text-lg shadow-inner">
-            BG3
-          </div>
+          <img
+            src="/app-icon.png"
+            alt="BG3模组管理器"
+            className="size-14 shrink-0 rounded-xl shadow-md"
+          />
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-center gap-2">
               <h3 className="text-base font-bold tracking-tight text-foreground">BG3模组管理器</h3>
