@@ -53,8 +53,7 @@ pub fn run() {
             Some(vec!["--minimized"]),
         ))
         .plugin(tauri_plugin_window_state::Builder::default().build())
-        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
-        .plugin(tauri_plugin_updater::Builder::new().build());
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build());
 
     builder
         .plugin(tauri_plugin_store::Builder::new().build())
@@ -67,6 +66,19 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let handle = app.handle().clone();
+
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            {
+                let updater_config = app.config().plugins.0.get("updater");
+                if has_valid_updater_config(updater_config) {
+                    if let Err(err) = handle.plugin(tauri_plugin_updater::Builder::new().build()) {
+                        let message = format!("初始化自动更新插件失败: {err}");
+                        eprintln!("{message}");
+                        write_startup_error_log(&message);
+                    }
+                }
+            }
+
             let _ = services::tray::setup_tray(&handle);
             if let Some(main_window) = app.get_webview_window("main") {
                 services::tray::attach_close_to_tray_guard(&main_window);
@@ -160,5 +172,75 @@ pub fn run() {
             set_tray_minimize_preference,
         ])
         .run(tauri::generate_context!())
-        .expect("运行 Tauri 应用时出错");
+        .unwrap_or_else(|err| {
+            let message = format!("运行 Tauri 应用时出错: {err}");
+            write_startup_error_log(&message);
+            panic!("{message}");
+        });
+}
+
+fn has_valid_updater_config(updater_config: Option<&serde_json::Value>) -> bool {
+    let Some(obj) = updater_config.and_then(|v| v.as_object()) else {
+        return false;
+    };
+    let has_pubkey = obj
+        .get("pubkey")
+        .and_then(|v| v.as_str())
+        .is_some_and(|s| !s.trim().is_empty());
+    let has_endpoint = obj
+        .get("endpoints")
+        .and_then(|v| v.as_array())
+        .is_some_and(|arr| {
+            arr.iter()
+                .filter_map(|item| item.as_str())
+                .any(|s| !s.trim().is_empty())
+        });
+    has_pubkey && has_endpoint
+}
+
+fn write_startup_error_log(error_message: &str) {
+    use std::io::Write;
+    eprintln!("{error_message}");
+    let log_path = std::env::var_os("LOCALAPPDATA")
+        .map(std::path::PathBuf::from)
+        .map(|base| base.join("BG3ModManager").join("startup-error.log"))
+        .unwrap_or_else(|| std::env::temp_dir().join("BG3ModManager-startup-error.log"));
+    if let Some(parent) = log_path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(mut file) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&log_path)
+    {
+        let _ = writeln!(file, "{error_message}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::has_valid_updater_config;
+    use serde_json::json;
+
+    #[test]
+    fn updater_config_requires_non_empty_pubkey_and_endpoints() {
+        assert!(!has_valid_updater_config(None));
+        assert!(!has_valid_updater_config(Some(&json!({}))));
+        assert!(!has_valid_updater_config(Some(&json!({
+            "pubkey": "   ",
+            "endpoints": ["https://example.com/latest.json"]
+        }))));
+        assert!(!has_valid_updater_config(Some(&json!({
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ=",
+            "endpoints": []
+        }))));
+        assert!(!has_valid_updater_config(Some(&json!({
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ=",
+            "endpoints": ["  "]
+        }))));
+        assert!(has_valid_updater_config(Some(&json!({
+            "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ=",
+            "endpoints": ["https://github.com/MichalPost/slate-tray/releases/latest/download/latest.json"]
+        }))));
+    }
 }

@@ -1,6 +1,6 @@
 {
   "$schema": "gen/schemas/desktop-schema.json",
-  "productName": "BG3模组管理器",
+  "productName": "BG3ModManager",
   "version": "3.0.0",
   "identifier": "com.bg3modmanager.desktop",
   "build": {

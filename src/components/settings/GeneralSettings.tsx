@@ -134,7 +134,12 @@ export function GeneralSettings() {
         addAlert('success', '当前已是最新版本的 BG3模组管理器')
       }
     } catch (err) {
-      addAlert('warning', `检查应用更新未完成：${err instanceof Error ? err.message : String(err)}`)
+      const msg = err instanceof Error ? err.message : String(err)
+      if ((/updater/i.test(msg) && /not found/i.test(msg)) || /Plugin/i.test(msg)) {
+        addAlert('info', '当前安装包未启用签名在线自动更新，请前往 GitHub Releases 下载最新版本')
+      } else {
+        addAlert('warning', `检查应用更新未完成：${msg}`)
+      }
     } finally {
       setCheckingUpdate(false)
     }
